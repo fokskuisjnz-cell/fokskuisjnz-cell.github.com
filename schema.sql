@@ -1,6 +1,6 @@
--- NEXUS V7 Cloudflare D1 Schema
--- รันคำสั่ง: npx wrangler d1 execute nexus-v7-db --remote --file=./schema.sql
-
+KV ID: 8e3b183468a0b0d786401e8d859691bb
+D1 ID: 4176d597-cd51-49c4-a2ae-c14edc1c62f4
+    
 CREATE TABLE IF NOT EXISTS telemetry_logs (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     bot_id TEXT NOT NULL,
