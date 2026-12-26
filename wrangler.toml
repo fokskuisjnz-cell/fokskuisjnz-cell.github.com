@@ -6,14 +6,14 @@ pages_build_output_dir = "./public"
 # รัน: npx wrangler kv namespace create NEXUS_KV แล้วนำ id มาใส่ด้านล่าง
 [[kv_namespaces]]
 binding = "NEXUS_KV"
-id = "REPLACE_WITH_YOUR_KV_NAMESPACE_ID"
+id = "8d740f93dc1d4d2885948b8ee4933bd9"
 
 # 2) ผูก D1 Database (แนะนำสำหรับ V7: Telemetry Logs, Command Queue, Config)
 # รัน: npx wrangler d1 create nexus-v7-db แล้วนำ database_id มาใส่ด้านล่าง
 [[d1_databases]]
 binding = "NEXUS_DB"
 database_name = "nexus-v7-db"
-database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+database_id = "4176d597-cd51-49c4-a2ae-c14edc1c62f4"
 
 # หมายเหตุ: ตั้งค่า Secrets ใน Cloudflare Dashboard -> Settings -> Environment variables
 # - NEXUS_PIN      = รหัสผ่านเข้าหน้าเว็บ (เช่น 123456)
