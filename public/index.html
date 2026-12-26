@@ -227,6 +227,7 @@
     <div class="auth-bar">
       <input type="password" id="pinInput" placeholder="NEXUS_PIN" />
       <input type="password" id="keyInput" placeholder="DELTA_KEY" />
+      <input type="password" id="rawKeyInput" placeholder="RAW_KEY (ถ้าแยก)" />
       <button onclick="saveAuth()">เชื่อมต่อ</button>
     </div>
   </header>
@@ -422,11 +423,28 @@
     function saveAuth() {
       localStorage.setItem("nexus_pin", document.getElementById("pinInput").value.trim());
       localStorage.setItem("nexus_delta_key", document.getElementById("keyInput").value.trim());
+      localStorage.setItem("nexus_raw_key", document.getElementById("rawKeyInput").value.trim());
       toast("บันทึก PIN & Delta Key แล้ว กำลังเชื่อมต่อ...");
       checkHealth();
       loadScriptList();
       loadTelemetry();
       buildLoaderCode();
+    }
+
+    function escapeHtml(value) {
+      return String(value ?? "").replace(/[&<>"']/g, (c) =>
+        ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]
+      );
+    }
+
+    // Returns an escaped http/https URL, or "" for anything else
+    function safeHref(value) {
+      try {
+        const u = new URL(String(value));
+        return u.protocol === "http:" || u.protocol === "https:" ? escapeHtml(u.href) : "";
+      } catch {
+        return "";
+      }
     }
 
     async function apiFetch(path, options = {}) {
@@ -435,7 +453,12 @@
         headers: { ...getAuthHeaders(), ...(options.headers || {}) },
       });
       const data = await res.json().catch(() => ({ error: "Invalid JSON response" }));
-      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      if (!res.ok) {
+        const err = new Error(data.error || `HTTP ${res.status}`);
+        err.status = res.status;
+        err.data = data;
+        throw err;
+      }
       return data;
     }
 
@@ -443,10 +466,18 @@
       const badge = document.getElementById("healthBadge");
       try {
         const data = await apiFetch("/api/health");
+        if (data.kv_bound === undefined) {
+          // Server hides details until the PIN is verified
+          badge.textContent = "ONLINE • ใส่ PIN ให้ถูกต้อง";
+          badge.className = "badge err";
+          return;
+        }
         badge.textContent = `ONLINE • KV:${data.kv_bound ? "✓" : "✗"} D1:${data.d1_bound ? "✓" : "✗"} AI:${data.ai_enabled ? "✓" : "✗"}`;
         badge.className = "badge " + (data.kv_bound ? "ok" : "err");
       } catch (e) {
-        badge.textContent = "OFFLINE / ยังไม่ได้ผูก API";
+        badge.textContent = e.data?.auth_configured === false
+          ? "ยังไม่ได้ตั้ง NEXUS_PIN"
+          : "OFFLINE / ยังไม่ได้ผูก API";
         badge.className = "badge err";
       }
     }
@@ -462,8 +493,12 @@
       navigator.clipboard.writeText(txt).then(() => toast("คัดลอกลงคลิปบอร์ดแล้ว!"));
     }
 
+    function getRawKey() {
+      return localStorage.getItem("nexus_raw_key") || localStorage.getItem("nexus_delta_key") || "";
+    }
+
     function makeDeltaLoadstring(id) {
-      const key = localStorage.getItem("nexus_delta_key") || "";
+      const key = getRawKey();
       const qs = key ? `?key=${encodeURIComponent(key)}` : "";
       return `loadstring(game:HttpGet("${originUrl}/raw/${id}${qs}"))()`;
     }
@@ -502,19 +537,27 @@
             (s) => `
           <div class="list-item">
             <div>
-              <strong>/raw/${s.id}</strong> <span class="badge">v${s.version}</span>
-              <div class="muted">${s.title} • ${(s.size / 1024).toFixed(1)} KB ${s.placeId ? "• Place:" + s.placeId : ""}</div>
+              <strong>/raw/${escapeHtml(s.id)}</strong> <span class="badge">v${escapeHtml(s.version)}</span>
+              <div class="muted">${escapeHtml(s.title)} • ${escapeHtml((s.size / 1024).toFixed(1))} KB ${s.placeId ? "• Place:" + escapeHtml(s.placeId) : ""}</div>
             </div>
             <div style="display:flex; gap:6px;">
-              <button class="secondary" onclick="editScript('${s.id}')">แก้</button>
-              <button onclick="copyText(makeDeltaLoadstring('${s.id}'))">คัดลอก Delta</button>
-              <button class="danger" onclick="deleteScript('${s.id}')">ลบ</button>
+              <button class="secondary" data-action="edit" data-id="${escapeHtml(s.id)}">แก้</button>
+              <button data-action="copy" data-id="${escapeHtml(s.id)}">คัดลอก Delta</button>
+              <button class="danger" data-action="delete" data-id="${escapeHtml(s.id)}">ลบ</button>
             </div>
           </div>`
           )
           .join("");
+        box.onclick = (event) => {
+          const btn = event.target.closest("button[data-action]");
+          if (!btn) return;
+          const { action, id } = btn.dataset;
+          if (action === "edit") editScript(id);
+          else if (action === "copy") copyText(makeDeltaLoadstring(id));
+          else if (action === "delete") deleteScript(id);
+        };
       } catch (e) {
-        box.innerHTML = `<div class="muted" style="color:#ef4444;">โหลดไม่สำเร็จ: ${e.message}</div>`;
+        box.innerHTML = `<div class="muted" style="color:#ef4444;">โหลดไม่สำเร็จ: ${escapeHtml(e.message)}</div>`;
       }
     }
 
@@ -619,17 +662,17 @@ print("[NEXUS V7] Delta Script Running!")`;
             const ago = Math.max(0, Math.floor((Date.now() - b.created_at) / 1000));
             const isOnline = ago < 60;
             return `<tr>
-              <td><strong>${b.bot_id}</strong></td>
-              <td><span class="badge ${isOnline ? "ok" : "err"}">${b.status}</span></td>
-              <td>${b.place_id || "-"}</td>
-              <td>${b.fps || 0}</td>
-              <td>${b.note || "-"}</td>
-              <td class="muted">${ago} วิที่แล้ว</td>
+              <td><strong>${escapeHtml(b.bot_id)}</strong></td>
+              <td><span class="badge ${isOnline ? "ok" : "err"}">${escapeHtml(b.status)}</span></td>
+              <td>${escapeHtml(b.place_id || "-")}</td>
+              <td>${escapeHtml(b.fps || 0)}</td>
+              <td>${escapeHtml(b.note || "-")}</td>
+              <td class="muted">${escapeHtml(ago)} วิที่แล้ว</td>
             </tr>`;
           })
           .join("");
       } catch (e) {
-        tbody.innerHTML = `<tr><td colspan="6" style="color:#ef4444;">Error: ${e.message}</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="6" style="color:#ef4444;">Error: ${escapeHtml(e.message)}</td></tr>`;
       }
     }
 
@@ -641,10 +684,18 @@ print("[NEXUS V7] Delta Script Running!")`;
       if (!prompt) return toast("กรุณาใส่ข้อความหรือ Remote Log ก่อนครับ");
       out.textContent = "⏳ กำลังวิเคราะห์ด้วย AI...";
       try {
-        const data = await apiFetch("/api/ai", {
-          method: "POST",
-          body: JSON.stringify({ mode, prompt, autoSaveId }),
-        });
+        const send = (allowOverwrite) =>
+          apiFetch("/api/ai", {
+            method: "POST",
+            body: JSON.stringify({ mode, prompt, autoSaveId, allowOverwrite }),
+          });
+        let data;
+        try {
+          data = await send(false);
+        } catch (e) {
+          if (e.status !== 409 || !confirm(`/raw/${autoSaveId} มีอยู่แล้ว ต้องการเขียนทับไหม?`)) throw e;
+          data = await send(true);
+        }
         out.textContent = data.answer + (data.savedRawUrl ? `\n\n✅ บันทึกอัตโนมัติแล้วที่: ${data.savedRawUrl}` : "");
         if (data.savedRawUrl) loadScriptList();
       } catch (e) {
@@ -667,14 +718,14 @@ print("[NEXUS V7] Delta Script Running!")`;
           .map(
             (r) => `
           <div class="list-item" style="flex-direction:column; align-items:flex-start;">
-            <div><span class="badge">${r.source}</span> <strong>${r.title}</strong> <span class="muted">(${r.game})</span></div>
-            <div class="muted" style="word-break:break-word;">${r.snippet}</div>
-            <a href="${r.url}" target="_blank" style="color:var(--accent); font-size:0.82rem;">เปิดดูต้นทาง ↗</a>
+            <div><span class="badge">${escapeHtml(r.source)}</span> <strong>${escapeHtml(r.title)}</strong> <span class="muted">(${escapeHtml(r.game)})</span></div>
+            <div class="muted" style="word-break:break-word;">${escapeHtml(r.snippet)}</div>
+            ${safeHref(r.url) ? `<a href="${safeHref(r.url)}" target="_blank" rel="noopener noreferrer" style="color:var(--accent); font-size:0.82rem;">เปิดดูต้นทาง ↗</a>` : ""}
           </div>`
           )
           .join("");
       } catch (e) {
-        box.innerHTML = `<div style="color:#ef4444;">Error: ${e.message}</div>`;
+        box.innerHTML = `<div style="color:#ef4444;">Error: ${escapeHtml(e.message)}</div>`;
       }
     }
 
@@ -700,7 +751,7 @@ print("[NEXUS V7] Delta Script Running!")`;
 
     function buildLoaderCode() {
       const id = document.getElementById("loaderScriptId").value.trim() || "hub";
-      const key = localStorage.getItem("nexus_delta_key") || "YOUR_DELTA_KEY";
+      const key = getRawKey() || "YOUR_RAW_KEY";
       const snippet = `-- วิธีที่ 1: บรรทัดเดียว (ง่ายสุดสำหรับ Delta)
 loadstring(game:HttpGet("${originUrl}/raw/${id}?key=${encodeURIComponent(key)}"))()
 
@@ -744,6 +795,7 @@ if res and res.StatusCode == 200 then loadstring(res.Body)() end`;
     window.addEventListener("DOMContentLoaded", () => {
       document.getElementById("pinInput").value = localStorage.getItem("nexus_pin") || "";
       document.getElementById("keyInput").value = localStorage.getItem("nexus_delta_key") || "";
+      document.getElementById("rawKeyInput").value = localStorage.getItem("nexus_raw_key") || "";
       checkHealth();
       loadScriptList();
       buildLoaderCode();

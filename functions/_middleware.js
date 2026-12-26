@@ -1,4 +1,4 @@
-// NEXUS V7 Central Middleware: CORS + Dual Auth (Web PIN & Delta Key)
+// NEXUS V7 Central Middleware: CORS + Dual Auth (Web PIN = admin, Delta Key = bot, fail-closed)
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
@@ -18,6 +18,33 @@ function withCors(response) {
   });
 }
 
+// Constant-time compare: hash both sides so the loop length never depends on input
+async function safeEqual(a, b) {
+  const enc = new TextEncoder();
+  const [x, y] = await Promise.all([
+    crypto.subtle.digest("SHA-256", enc.encode(a)),
+    crypto.subtle.digest("SHA-256", enc.encode(b)),
+  ]);
+  const u = new Uint8Array(x);
+  const v = new Uint8Array(y);
+  let diff = 0;
+  for (let i = 0; i < u.length; i++) diff |= u[i] ^ v[i];
+  return diff === 0;
+}
+
+// The only routes DELTA_KEY may reach
+function isBotRoute(method, path) {
+  return (
+    (method === "GET" && path.startsWith("/api/cmd/")) ||
+    (method === "POST" && path === "/api/telemetry") ||
+    (method === "GET" && path.startsWith("/api/config/"))
+  );
+}
+
+function deny(status, error, extra = {}) {
+  return withCors(Response.json({ ok: false, error, ...extra }, { status }));
+}
+
 export async function onRequest(context) {
   const { request, env, next } = context;
   const url = new URL(request.url);
@@ -32,71 +59,50 @@ export async function onRequest(context) {
     return next();
   }
 
-  // 2) /raw/* handles its own Anti-Leak / DELTA_KEY verification so Delta never gets blocked by Web PIN
+  // 2) /raw/* does its own key verification
   if (path.startsWith("/raw/")) {
-    const res = await next();
-    return withCors(res);
+    return withCors(await next());
   }
 
-  const webPin = env.NEXUS_PIN || "";
-  const deltaKey = env.DELTA_KEY || "";
+  // 3) Fail-closed: no PIN configured means the API is disabled
+  const webPin = env.NEXUS_PIN;
+  if (!webPin) {
+    return deny(503, "Server not configured: set NEXUS_PIN", { auth_configured: false });
+  }
 
+  const deltaKey = env.DELTA_KEY;
   const reqPin = request.headers.get("X-Nexus-Pin") || url.searchParams.get("pin") || "";
   const reqKey = request.headers.get("X-Nexus-Key") || url.searchParams.get("key") || "";
 
-  const isPinValid = !webPin || reqPin === webPin;
-  const isDeltaValid = !deltaKey || reqKey === deltaKey;
-
-  // 3) Bot-facing endpoints accept EITHER Web PIN (from dashboard) OR Delta Key (from Roblox executor)
-  const isBotEndpoint =
-    path.startsWith("/api/cmd") ||
-    path.startsWith("/api/telemetry") ||
-    path.startsWith("/api/config") ||
-    path === "/api/health";
+  const isAdmin = await safeEqual(reqPin, webPin);
+  const isBot = Boolean(deltaKey) && (await safeEqual(reqKey, deltaKey));
 
   if (path === "/api/health") {
+    if (!isAdmin) {
+      return withCors(Response.json({ ok: true, auth_configured: true }));
+    }
     return withCors(
       Response.json({
         ok: true,
         version: "V7.0",
+        auth_configured: true,
         kv_bound: Boolean(env.NEXUS_KV),
         d1_bound: Boolean(env.NEXUS_DB),
-        pin_enabled: Boolean(webPin),
         delta_key_enabled: Boolean(deltaKey),
         ai_enabled: Boolean(env.GEMINI_API_KEY || env.OPENAI_API_KEY),
       })
     );
   }
 
-  if (isBotEndpoint) {
-    if (!isPinValid && !isDeltaValid) {
-      return withCors(
-        Response.json(
-          { error: "Unauthorized: Invalid X-Nexus-Pin or X-Nexus-Key" },
-          { status: 401 }
-        )
-      );
-    }
-    const res = await next();
-    return withCors(res);
+  if (isAdmin) {
+    context.data.authRole = "admin";
+  } else if (isBot && isBotRoute(request.method, path)) {
+    context.data.authRole = "bot";
+  } else if (isBot) {
+    return deny(403, "Forbidden: DELTA_KEY is not allowed on this endpoint");
+  } else {
+    return deny(401, "Unauthorized");
   }
 
-  // 4) Admin/Web-only endpoints (/api/scripts, /api/ai, /api/proxy, /api/search)
-  // Also allow Delta Remote-Spy AI pipeline to call /api/ai if valid DELTA_KEY is sent
-  if (path === "/api/ai" && isDeltaValid && deltaKey) {
-    const res = await next();
-    return withCors(res);
-  }
-
-  if (!isPinValid) {
-    return withCors(
-      Response.json(
-        { error: "Unauthorized: Invalid NEXUS_PIN" },
-        { status: 401 }
-      )
-    );
-  }
-
-  const res = await next();
-  return withCors(res);
+  return withCors(await next());
 }

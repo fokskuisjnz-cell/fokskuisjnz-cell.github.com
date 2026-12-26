@@ -1,6 +1,20 @@
 // NEXUS V7 Anti-Leak Raw Script Server (/raw/[id])
 // Supports Delta HttpGet (?key=...) AND Delta request() (X-Nexus-Key header)
 
+// Constant-time compare: hash both sides so the loop length never depends on input
+async function safeEqual(a, b) {
+  const enc = new TextEncoder();
+  const [x, y] = await Promise.all([
+    crypto.subtle.digest("SHA-256", enc.encode(a)),
+    crypto.subtle.digest("SHA-256", enc.encode(b)),
+  ]);
+  const u = new Uint8Array(x);
+  const v = new Uint8Array(y);
+  let diff = 0;
+  for (let i = 0; i < u.length; i++) diff |= u[i] ^ v[i];
+  return diff === 0;
+}
+
 function stripLuauComments(code) {
   // Lightweight safe minifier: strips single-line comments while preserving URLs/strings
   return code
@@ -37,11 +51,20 @@ export async function onRequestGet(context) {
   const reqKey = request.headers.get("X-Nexus-Key") || url.searchParams.get("key") || "";
   const reqPin = request.headers.get("X-Nexus-Pin") || url.searchParams.get("pin") || "";
 
-  const deltaKey = env.DELTA_KEY || "";
+  // RAW_KEY only reads scripts; falls back to DELTA_KEY when unset
+  const rawKey = env.RAW_KEY || env.DELTA_KEY || "";
   const webPin = env.NEXUS_PIN || "";
 
-  const isKeyOk = !deltaKey || reqKey === deltaKey;
-  const isAdminPreview = webPin && reqPin === webPin;
+  // Fail-closed: nothing to authenticate against
+  if (!rawKey && !webPin) {
+    return new Response('-- [NEXUS ERROR] Server not configured: set NEXUS_PIN or RAW_KEY/DELTA_KEY', {
+      status: 503,
+      headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" },
+    });
+  }
+
+  const isKeyOk = Boolean(rawKey) && (await safeEqual(reqKey, rawKey));
+  const isAdminPreview = Boolean(webPin) && (await safeEqual(reqPin, webPin));
 
   // Browser Anti-Leak Shield:
   // If someone opens /raw/id directly in Chrome/Safari/Edge without valid key/pin, show decoy
@@ -51,7 +74,7 @@ export async function onRequestGet(context) {
     !ua.includes("delta");
 
   if (!isAdminPreview) {
-    if (deltaKey && !isKeyOk) {
+    if (!isKeyOk) {
       return new Response(
         'print("[NEXUS Shield] Access Denied: Invalid or missing key.")',
         {

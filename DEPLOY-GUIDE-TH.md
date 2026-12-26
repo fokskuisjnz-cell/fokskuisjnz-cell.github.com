@@ -44,8 +44,17 @@ wrangler pages deploy public --project-name nexus-v7-studio
 3. **ตั้งค่ารหัสลับ (Environment variables -> Production):**
    - `NEXUS_PIN` = รหัสผ่านเข้าหน้าเว็บของคุณ (เช่น `123456`)
    - `DELTA_KEY` = คีย์ลับสำหรับ Delta ดึงสคริปต์ (เช่น `mysecret99`)
+   - `RAW_KEY` = (แนะนำ) คีย์แยกสำหรับอ่านสคริปต์ `/raw/*` ถ้าไม่ตั้งจะใช้ `DELTA_KEY` แทน
    - `GEMINI_API_KEY` = คีย์ Gemini API (ใส่เฉพาะถ้าต้องการใช้แท็บ AI)
 4. **กด Retry Deployment 1 ครั้ง** ที่แท็บ Deployments เพื่อให้ค่าทั้งหมดมีผล!
+
+---
+
+## หมายเหตุความปลอดภัย
+- **ต้องตั้ง `NEXUS_PIN`** ไม่เช่นนั้น `/api/*` จะตอบ 503 ทั้งหมด
+- **แยก `RAW_KEY` กับ `DELTA_KEY`:** `RAW_KEY` อยู่ในคำสั่ง `loadstring` ใช้อ่านสคริปต์ ส่วน `DELTA_KEY` ใช้กับบอท ถ้าแยกแล้ว ให้ใส่ `RAW_KEY` ในช่องบนหน้าเว็บและใน `nexus-loader.lua` ด้วย
+- `DELTA_KEY` ทำได้แค่ `GET /api/cmd/*`, `POST /api/telemetry`, `GET /api/config/*` ดังนั้น `NEXUS_SAVE_CONFIG` และ `NEXUS_SEND_REMOTE_LOG` ในตัวโหลดจะใช้ไม่ได้แล้ว ให้ทำผ่านหน้าเว็บ
+- ⚠️ **คำสั่ง `exec` รันโค้ดอะไรก็ได้บนบอททุกตัวที่รับคำสั่ง** ใครได้ `NEXUS_PIN` ไปจะสั่งได้ ให้ใช้ PIN ที่ยาวและเดายาก (ไม่ใช่ `123456`) และห้ามแชร์
 
 ---
 

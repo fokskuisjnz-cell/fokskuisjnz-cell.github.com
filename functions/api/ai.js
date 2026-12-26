@@ -29,6 +29,28 @@ export async function onRequestPost(context) {
     return Response.json({ error: "Missing 'prompt'" }, { status: 400 });
   }
 
+  // Writing to the script store is admin-only, and never overwrites by accident
+  let previous = null;
+  if (autoSaveId) {
+    if (context.data?.authRole !== "admin") {
+      return Response.json({ ok: false, error: "autoSaveId requires admin (NEXUS_PIN)" }, { status: 403 });
+    }
+    if (env.NEXUS_KV) {
+      const existing = await env.NEXUS_KV.get(`script:${autoSaveId}`);
+      if (existing !== null) {
+        if (body.allowOverwrite !== true) {
+          return Response.json(
+            { ok: false, error: `Script '${autoSaveId}' already exists (send allowOverwrite: true)` },
+            { status: 409 }
+          );
+        }
+        try {
+          previous = JSON.parse(existing);
+        } catch {}
+      }
+    }
+  }
+
   const sysPrompt = SYSTEM_PROMPTS[mode];
   let answer = "";
 
@@ -99,9 +121,9 @@ export async function onRequestPost(context) {
         JSON.stringify({
           id: autoSaveId,
           title: `AI Generated: ${autoSaveId}`,
-          placeId: "",
+          placeId: previous?.placeId || "",
           code: extractedCode,
-          version: 1,
+          version: (previous?.version || 0) + 1,
           updatedAt: Date.now(),
         })
       );

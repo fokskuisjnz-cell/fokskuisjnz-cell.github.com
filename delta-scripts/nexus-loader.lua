@@ -10,6 +10,7 @@
 local NEXUS = {
     BASE_URL    = "https://YOUR-SITE.pages.dev", -- แก้เป็นโดเมน Cloudflare Pages ของคุณ
     DELTA_KEY   = "YOUR_DELTA_KEY",              -- แก้ให้ตรงกับ DELTA_KEY ใน Cloudflare
+    RAW_KEY     = "",                            -- ใส่เมื่อแยก RAW_KEY ใน Cloudflare (ว่าง = ใช้ DELTA_KEY)
     SCRIPT_ID   = "hub",                         -- ชื่อ ID สคริปต์ที่เซฟไว้บนเว็บ (/raw/hub)
     POLL_SEC    = 8,                             -- ความถี่เช็กคำสั่งจากหน้าเว็บ (วินาที)
     HEARTBEAT   = 25,                            -- ความถี่ส่งสถานะบอท (วินาที)
@@ -28,8 +29,12 @@ local httpReq = (syn and syn.request) or (http and http.request) or http_request
 
 local function nexusRequest(method, path, bodyTable)
     local fullUrl = NEXUS.BASE_URL .. path
+    local key = NEXUS.DELTA_KEY
+    if NEXUS.RAW_KEY ~= "" and string.sub(path, 1, 5) == "/raw/" then
+        key = NEXUS.RAW_KEY
+    end
     local headers = {
-        ["X-Nexus-Key"] = NEXUS.DELTA_KEY,
+        ["X-Nexus-Key"] = key,
         ["X-Place-Id"]  = tostring(game.PlaceId),
         ["Content-Type"] = "application/json",
     }
@@ -48,7 +53,7 @@ local function nexusRequest(method, path, bodyTable)
     elseif method == "GET" then
         local sep = string.find(fullUrl, "?", 1, true) and "&" or "?"
         local ok, body = pcall(function()
-            return game:HttpGet(fullUrl .. sep .. "key=" .. HttpService:UrlEncode(NEXUS.DELTA_KEY))
+            return game:HttpGet(fullUrl .. sep .. "key=" .. HttpService:UrlEncode(key))
         end)
         return ok, body
     end
