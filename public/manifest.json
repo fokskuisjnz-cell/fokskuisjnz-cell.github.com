@@ -1,0 +1,9 @@
+{
+  "name": "NEXUS V7 \u2014 Delta Bot Command Center",
+  "short_name": "NEXUS V7",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#090d16",
+  "theme_color": "#00e5ff",
+  "description": "Cloudflare Pages Bot Studio, Raw Script Host & Delta C2 Command Center"
+}

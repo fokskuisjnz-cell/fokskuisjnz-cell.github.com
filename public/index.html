@@ -1,0 +1,753 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+  <meta name="theme-color" content="#00e5ff" />
+  <link rel="manifest" href="/manifest.json" />
+  <title>NEXUS V7 — Delta Bot Command Center</title>
+  <style>
+    :root {
+      --bg: #080c14;
+      --panel: #101726;
+      --panel-2: #162033;
+      --border: #22304a;
+      --accent: #00e5ff;
+      --accent-2: #10b981;
+      --danger: #ef4444;
+      --warn: #f59e0b;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: rgba(8, 12, 20, 0.92);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 16px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 800;
+      letter-spacing: 0.5px;
+      color: var(--accent);
+      font-size: 1.05rem;
+    }
+    .badge {
+      font-size: 0.72rem;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(0, 229, 255, 0.14);
+      border: 1px solid rgba(0, 229, 255, 0.35);
+      color: var(--accent);
+    }
+    .badge.ok { background: rgba(16, 185, 129, 0.15); border-color: rgba(16, 185, 129, 0.4); color: var(--accent-2); }
+    .badge.err { background: rgba(239, 68, 68, 0.15); border-color: rgba(239, 68, 68, 0.4); color: var(--danger); }
+    .auth-bar {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    input, textarea, select {
+      background: #0b111d;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 0.9rem;
+      outline: none;
+      width: 100%;
+    }
+    input:focus, textarea:focus, select:focus {
+      border-color: var(--accent);
+    }
+    textarea {
+      font-family: var(--mono);
+      font-size: 0.82rem;
+      resize: vertical;
+      min-height: 180px;
+    }
+    .auth-bar input {
+      width: 130px;
+      padding: 6px 8px;
+      font-size: 0.82rem;
+    }
+    button {
+      background: var(--accent);
+      color: #06101b;
+      border: none;
+      border-radius: 8px;
+      padding: 8px 14px;
+      font-weight: 700;
+      font-size: 0.85rem;
+      cursor: pointer;
+      transition: opacity 0.15s;
+      white-space: nowrap;
+    }
+    button:hover { opacity: 0.9; }
+    button.secondary {
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+    button.success { background: var(--accent-2); color: #051b14; }
+    button.warn { background: var(--warn); color: #1b1203; }
+    button.danger { background: var(--danger); color: #fff; }
+    nav.tabs {
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+      padding: 10px 16px;
+      border-bottom: 1px solid var(--border);
+      background: var(--panel);
+    }
+    nav.tabs button {
+      background: transparent;
+      color: var(--muted);
+      border: 1px solid transparent;
+      padding: 8px 14px;
+    }
+    nav.tabs button.active {
+      background: rgba(0, 229, 255, 0.12);
+      color: var(--accent);
+      border-color: rgba(0, 229, 255, 0.35);
+    }
+    main {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 16px;
+    }
+    .tab-pane { display: none; }
+    .tab-pane.active { display: block; }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
+      gap: 14px;
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      margin-bottom: 14px;
+    }
+    .card h3 {
+      margin: 0 0 12px 0;
+      font-size: 1rem;
+      color: var(--accent);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+      margin-bottom: 10px;
+    }
+    .row > * { flex: 1; min-width: 120px; }
+    .row > button { flex: 0 0 auto; }
+    .code-box {
+      background: #060a11;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px;
+      font-family: var(--mono);
+      font-size: 0.8rem;
+      word-break: break-all;
+      white-space: pre-wrap;
+      color: #a5f3fc;
+    }
+    .list-item {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      margin-bottom: 8px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    .muted { color: var(--muted); font-size: 0.82rem; }
+    #toast {
+      position: fixed;
+      bottom: 18px;
+      right: 18px;
+      background: #0f172a;
+      border: 1px solid var(--accent);
+      color: var(--text);
+      padding: 10px 16px;
+      border-radius: 10px;
+      font-size: 0.86rem;
+      display: none;
+      z-index: 99;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.5);
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.84rem;
+    }
+    th, td {
+      text-align: left;
+      padding: 8px;
+      border-bottom: 1px solid var(--border);
+    }
+    th { color: var(--accent); }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      ⚡ NEXUS V7 <span class="badge" id="healthBadge">กำลังเช็กเซิร์ฟเวอร์...</span>
+    </div>
+    <div class="auth-bar">
+      <input type="password" id="pinInput" placeholder="NEXUS_PIN" />
+      <input type="password" id="keyInput" placeholder="DELTA_KEY" />
+      <button onclick="saveAuth()">เชื่อมต่อ</button>
+    </div>
+  </header>
+
+  <nav class="tabs">
+    <button class="active" onclick="switchTab('scripts', this)">1. คลังสคริปต์ &amp; Delta Link</button>
+    <button onclick="switchTab('c2', this)">2. คุมบอท C2 &amp; Log สด</button>
+    <button onclick="switchTab('ai', this)">3. AI &amp; Remote Spy Audit</button>
+    <button onclick="switchTab('search', this)">4. ค้นหา &amp; Proxy</button>
+    <button onclick="switchTab('config', this)">5. Delta Loader &amp; Cloud Config</button>
+  </nav>
+
+  <main>
+    <!-- TAB 1: SCRIPT MANAGER -->
+    <section id="tab-scripts" class="tab-pane active">
+      <div class="grid">
+        <div class="card">
+          <h3>
+            📝 บันทึกสคริปต์ขึ้น /raw/[id]
+            <button class="secondary" onclick="loadStarterTemplate()">ใส่เทมเพลต Delta Hub</button>
+          </h3>
+          <div class="row">
+            <input id="scriptId" placeholder="ID สคริปต์ เช่น hub, farm1" value="hub" />
+            <input id="scriptTitle" placeholder="ชื่อแสดงผล (ไม่บังคับ)" />
+            <input id="scriptPlaceId" placeholder="ล็อก PlaceId (เว้นว่าง=ทุกแมพ)" />
+          </div>
+          <textarea id="scriptCode" placeholder="วางโค้ด Luau ที่นี่..."></textarea>
+          <div class="row" style="margin-top:10px;">
+            <button class="success" onclick="saveScript()">💾 บันทึก &amp; สร้างลิงก์ Delta</button>
+            <button class="secondary" onclick="loadScriptList()">🔄 รีเฟรชรายการ</button>
+          </div>
+          <div id="deltaSnippetWrap" style="margin-top:12px; display:none;">
+            <div class="muted" style="margin-bottom:4px;">วางบรรทัดนี้ใน Delta Executor (แบบ HttpGet):</div>
+            <div class="code-box" id="deltaSnippet"></div>
+            <div class="row" style="margin-top:8px;">
+              <button onclick="copyText(document.getElementById('deltaSnippet').textContent)">📋 คัดลอกคำสั่ง Delta</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>📦 สคริปต์ทั้งหมดบนเว็บ</h3>
+          <div id="scriptList"><div class="muted">กดปุ่ม "เชื่อมต่อ" หรือ "รีเฟรชรายการ" เพื่อโหลด</div></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: BOT C2 & TELEMETRY -->
+    <section id="tab-c2" class="tab-pane">
+      <div class="card">
+        <h3>🎮 สั่งการบอท Delta แบบ Real-time (Command Queue)</h3>
+        <div class="row">
+          <input id="c2BotId" placeholder="Bot ID (พิมพ์ all เพื่อสั่งทุกเครื่อง)" value="all" />
+          <select id="c2Action">
+            <option value="hop">🌐 ย้ายเซิร์ฟเวอร์ (Server Hop)</option>
+            <option value="pause">⏸️ พักบอทชั่วคราว (Pause)</option>
+            <option value="resume">▶️ ทำงานต่อ (Resume)</option>
+            <option value="reload">🔄 โหลดสคริปต์ใหม่ (Hot Reload)</option>
+            <option value="exec">⚡ รันโค้ด Luau ทันที (Custom Exec)</option>
+            <option value="kill">🛑 สั่งปิด/เตะออกเกม (Kill Switch)</option>
+          </select>
+        </div>
+        <input id="c2Payload" placeholder="Payload เพิ่มเติม (เช่น ชื่อ scriptId ตอน reload หรือโค้ด Luau ตอน exec)" style="margin-bottom:10px;" />
+        <div class="row">
+          <button class="warn" onclick="sendC2Command()">🚀 ส่งคำสั่งเข้าคิว</button>
+          <button class="secondary" onclick="loadTelemetry()">🔄 อัปเดตสถานะบอท</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>📡 สถานะบอทออนไลน์ &amp; Log ล่าสุด</h3>
+        <div style="overflow-x:auto;">
+          <table>
+            <thead>
+              <tr>
+                <th>Bot ID</th>
+                <th>สถานะ</th>
+                <th>PlaceId</th>
+                <th>FPS</th>
+                <th>บันทึก</th>
+                <th>อัปเดตล่าสุด</th>
+              </tr>
+            </thead>
+            <tbody id="telemetryBody">
+              <tr><td colspan="6" class="muted">ยังไม่มีข้อมูลบอท (รัน nexus-loader.lua บน Delta เพื่อส่งสถานะ)</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: AI & REMOTE SPY -->
+    <section id="tab-ai" class="tab-pane">
+      <div class="card">
+        <h3>🤖 AI Studio &amp; Remote Spy → Luau Auto-Generator</h3>
+        <div class="row">
+          <select id="aiMode">
+            <option value="remote_audit">🔍 วิเคราะห์ Remote Spy Log + เจนสคริปต์บอท</option>
+            <option value="general">💬 ถาม-เขียนโค้ด Luau ทั่วไป (Delta Safe)</option>
+          </select>
+          <input id="aiAutoSaveId" placeholder="เซฟโค้ดลง /raw/ID อัตโนมัติ (เว้นว่างถ้าไม่เซฟ)" />
+        </div>
+        <textarea id="aiPrompt" placeholder="วาง Log จาก Remote Spy (เช่น ReplicatedStorage.Remotes.Attack:FireServer(mob, 100)) หรือพิมพ์คำสั่งที่ต้องการ..."></textarea>
+        <div class="row" style="margin-top:10px;">
+          <button onclick="runAI()">✨ ส่งให้ AI วิเคราะห์ &amp; สร้างสคริปต์</button>
+        </div>
+        <div id="aiResult" class="code-box" style="margin-top:12px; min-height:100px; color:#e2e8f0;">ผลลัพธ์จาก AI จะแสดงที่นี่...</div>
+      </div>
+    </section>
+
+    <!-- TAB 4: SEARCH & PROXY -->
+    <section id="tab-search" class="tab-pane">
+      <div class="grid">
+        <div class="card">
+          <h3>🔎 ค้นหาสคริปต์หลายแหล่ง (ScriptBlox + GitHub)</h3>
+          <div class="row">
+            <input id="searchQuery" placeholder="พิมพ์ชื่อแมพ เช่น Blox Fruits, Pet Simulator, Universal..." />
+            <button onclick="runSearch()">ค้นหา</button>
+          </div>
+          <div id="searchResults"><div class="muted">พิมพ์คำค้นหาแล้วกดค้นหา</div></div>
+        </div>
+
+        <div class="card">
+          <h3>🌐 Edge CORS Proxy (ดึง Raw โค้ดจากทุกเว็บ)</h3>
+          <div class="row">
+            <input id="proxyUrl" placeholder="https://raw.githubusercontent.com/..." />
+            <button onclick="runProxy()">ดึงข้อมูล</button>
+          </div>
+          <textarea id="proxyOutput" placeholder="เนื้อหาที่ดึงได้จะแสดงที่นี่..."></textarea>
+          <div class="row" style="margin-top:8px;">
+            <button class="secondary" onclick="sendProxyToEditor()">➡️ ส่งไปแก้ไขในแท็บคลังสคริปต์</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 5: DELTA LOADER & CLOUD CONFIG -->
+    <section id="tab-config" class="tab-pane">
+      <div class="grid">
+        <div class="card">
+          <h3>📱 ตัวสร้างสคริปต์เริ่มต้นสำหรับ Delta</h3>
+          <div class="row">
+            <input id="loaderScriptId" value="hub" placeholder="Script ID หลัก เช่น hub" />
+            <button onclick="buildLoaderCode()">สร้างโค้ดโหลดเดอร์</button>
+          </div>
+          <div class="code-box" id="loaderPreview">กด "สร้างโค้ดโหลดเดอร์" เพื่อเจนคำสั่งสำหรับโดเมนเว็บนี้</div>
+          <div class="row" style="margin-top:8px;">
+            <button onclick="copyText(document.getElementById('loaderPreview').textContent)">📋 คัดลอกไปวางใน Delta</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>☁️ Cloud Config Sync (JSON)</h3>
+          <div class="row">
+            <input id="cfgUserId" placeholder="Roblox UserId เช่น 12345678" value="default" />
+            <button class="secondary" onclick="loadCloudCfg()">โหลด</button>
+            <button class="success" onclick="saveCloudCfg()">บันทึก</button>
+          </div>
+          <textarea id="cfgJson">{
+  "AutoFarm": true,
+  "AntiAFK": true,
+  "FpsCap": 30,
+  "TargetMob": "Bandit"
+}</textarea>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast"></div>
+
+  <script>
+    const originUrl = window.location.origin;
+
+    function toast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.style.display = "block";
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => (el.style.display = "none"), 3200);
+    }
+
+    function getAuthHeaders() {
+      const pin = localStorage.getItem("nexus_pin") || "";
+      const key = localStorage.getItem("nexus_delta_key") || "";
+      return {
+        "Content-Type": "application/json",
+        "X-Nexus-Pin": pin,
+        "X-Nexus-Key": key,
+      };
+    }
+
+    function saveAuth() {
+      localStorage.setItem("nexus_pin", document.getElementById("pinInput").value.trim());
+      localStorage.setItem("nexus_delta_key", document.getElementById("keyInput").value.trim());
+      toast("บันทึก PIN & Delta Key แล้ว กำลังเชื่อมต่อ...");
+      checkHealth();
+      loadScriptList();
+      loadTelemetry();
+      buildLoaderCode();
+    }
+
+    async function apiFetch(path, options = {}) {
+      const res = await fetch(path, {
+        ...options,
+        headers: { ...getAuthHeaders(), ...(options.headers || {}) },
+      });
+      const data = await res.json().catch(() => ({ error: "Invalid JSON response" }));
+      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      return data;
+    }
+
+    async function checkHealth() {
+      const badge = document.getElementById("healthBadge");
+      try {
+        const data = await apiFetch("/api/health");
+        badge.textContent = `ONLINE • KV:${data.kv_bound ? "✓" : "✗"} D1:${data.d1_bound ? "✓" : "✗"} AI:${data.ai_enabled ? "✓" : "✗"}`;
+        badge.className = "badge " + (data.kv_bound ? "ok" : "err");
+      } catch (e) {
+        badge.textContent = "OFFLINE / ยังไม่ได้ผูก API";
+        badge.className = "badge err";
+      }
+    }
+
+    function switchTab(id, btn) {
+      document.querySelectorAll(".tab-pane").forEach((el) => el.classList.remove("active"));
+      document.querySelectorAll("nav.tabs button").forEach((el) => el.classList.remove("active"));
+      document.getElementById("tab-" + id).classList.add("active");
+      btn.classList.add("active");
+    }
+
+    function copyText(txt) {
+      navigator.clipboard.writeText(txt).then(() => toast("คัดลอกลงคลิปบอร์ดแล้ว!"));
+    }
+
+    function makeDeltaLoadstring(id) {
+      const key = localStorage.getItem("nexus_delta_key") || "";
+      const qs = key ? `?key=${encodeURIComponent(key)}` : "";
+      return `loadstring(game:HttpGet("${originUrl}/raw/${id}${qs}"))()`;
+    }
+
+    async function saveScript() {
+      const id = document.getElementById("scriptId").value.trim();
+      const title = document.getElementById("scriptTitle").value.trim();
+      const placeId = document.getElementById("scriptPlaceId").value.trim();
+      const code = document.getElementById("scriptCode").value;
+      if (!id || !code.trim()) return toast("กรุณาใส่ ID และโค้ด Luau ก่อนครับ");
+
+      try {
+        const res = await apiFetch("/api/scripts", {
+          method: "POST",
+          body: JSON.stringify({ id, title, placeId, code }),
+        });
+        toast(`บันทึก /raw/${res.id} (v${res.version}) สำเร็จ!`);
+        document.getElementById("deltaSnippet").textContent = makeDeltaLoadstring(res.id);
+        document.getElementById("deltaSnippetWrap").style.display = "block";
+        loadScriptList();
+      } catch (e) {
+        toast("Error: " + e.message);
+      }
+    }
+
+    async function loadScriptList() {
+      const box = document.getElementById("scriptList");
+      try {
+        const data = await apiFetch("/api/scripts");
+        if (!data.scripts.length) {
+          box.innerHTML = '<div class="muted">ยังไม่มีสคริปต์ ลองกด "ใส่เทมเพลต Delta Hub" แล้วบันทึกดูครับ</div>';
+          return;
+        }
+        box.innerHTML = data.scripts
+          .map(
+            (s) => `
+          <div class="list-item">
+            <div>
+              <strong>/raw/${s.id}</strong> <span class="badge">v${s.version}</span>
+              <div class="muted">${s.title} • ${(s.size / 1024).toFixed(1)} KB ${s.placeId ? "• Place:" + s.placeId : ""}</div>
+            </div>
+            <div style="display:flex; gap:6px;">
+              <button class="secondary" onclick="editScript('${s.id}')">แก้</button>
+              <button onclick="copyText(makeDeltaLoadstring('${s.id}'))">คัดลอก Delta</button>
+              <button class="danger" onclick="deleteScript('${s.id}')">ลบ</button>
+            </div>
+          </div>`
+          )
+          .join("");
+      } catch (e) {
+        box.innerHTML = `<div class="muted" style="color:#ef4444;">โหลดไม่สำเร็จ: ${e.message}</div>`;
+      }
+    }
+
+    async function editScript(id) {
+      try {
+        const data = await apiFetch(`/api/scripts?id=${encodeURIComponent(id)}`);
+        const s = data.script;
+        document.getElementById("scriptId").value = s.id;
+        document.getElementById("scriptTitle").value = s.title || "";
+        document.getElementById("scriptPlaceId").value = s.placeId || "";
+        document.getElementById("scriptCode").value = s.code || "";
+        document.getElementById("deltaSnippet").textContent = makeDeltaLoadstring(s.id);
+        document.getElementById("deltaSnippetWrap").style.display = "block";
+        toast(`โหลด ${s.id} เข้าตัวแก้ไขแล้ว`);
+      } catch (e) {
+        toast("Error: " + e.message);
+      }
+    }
+
+    async function deleteScript(id) {
+      if (!confirm(`ต้องการลบ /raw/${id} ใช่ไหม?`)) return;
+      try {
+        await apiFetch(`/api/scripts?id=${encodeURIComponent(id)}`, { method: "DELETE" });
+        toast(`ลบ ${id} แล้ว`);
+        loadScriptList();
+      } catch (e) {
+        toast("Error: " + e.message);
+      }
+    }
+
+    function loadStarterTemplate() {
+      document.getElementById("scriptId").value = "hub";
+      document.getElementById("scriptTitle").value = "Delta Mobile Mini Hub";
+      document.getElementById("scriptCode").value = `--!optimize 2
+local Players = game:GetService("Players")
+local VirtualUser = game:GetService("VirtualUser")
+local LP = Players.LocalPlayer
+
+LP.Idled:Connect(function()
+    VirtualUser:CaptureController()
+    VirtualUser:ClickButton2(Vector2.new())
+end)
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "NexusMiniHub"
+gui.ResetOnSpawn = false
+pcall(function() gui.Parent = game:GetService("CoreGui") end)
+if not gui.Parent then gui.Parent = LP:WaitForChild("PlayerGui") end
+
+local btn = Instance.new("TextButton")
+btn.Size = UDim2.new(0, 180, 0, 42)
+btn.Position = UDim2.new(0.05, 0, 0.2, 0)
+btn.BackgroundColor3 = Color3.fromRGB(0, 200, 230)
+btn.TextColor3 = Color3.fromRGB(10, 15, 25)
+btn.Font = Enum.Font.GothamBold
+btn.TextSize = 14
+btn.Text = "NEXUS V7 CONNECTED ✓"
+btn.Active = true
+btn.Draggable = true
+btn.Parent = gui
+
+local c = Instance.new("UICorner")
+c.CornerRadius = UDim.new(0, 8)
+c.Parent = btn
+
+btn.MouseButton1Click:Connect(function()
+    local hum = LP.Character and LP.Character:FindFirstChildOfClass("Humanoid")
+    if hum then hum.WalkSpeed = hum.WalkSpeed == 16 and 40 or 16 end
+    btn.Text = "Speed: " .. tostring(hum and hum.WalkSpeed or 16)
+end)
+
+print("[NEXUS V7] Delta Script Running!")`;
+      toast("ใส่เทมเพลตแล้ว กดปุ่มบันทึกเพื่อรับลิงก์ Delta ได้เลย");
+    }
+
+    async function sendC2Command() {
+      const botId = document.getElementById("c2BotId").value.trim() || "all";
+      const action = document.getElementById("c2Action").value;
+      const payload = document.getElementById("c2Payload").value;
+      try {
+        await apiFetch(`/api/cmd/${encodeURIComponent(botId)}`, {
+          method: "POST",
+          body: JSON.stringify({ action, payload }),
+        });
+        toast(`ส่งคำสั่ง [${action}] ไปยัง ${botId} สำเร็จ!`);
+      } catch (e) {
+        toast("Error: " + e.message);
+      }
+    }
+
+    async function loadTelemetry() {
+      const tbody = document.getElementById("telemetryBody");
+      try {
+        const data = await apiFetch("/api/telemetry");
+        const bots = data.bots || [];
+        if (!bots.length) {
+          tbody.innerHTML = '<tr><td colspan="6" class="muted">ยังไม่มีบอทรายงานตัวเข้ามา</td></tr>';
+          return;
+        }
+        tbody.innerHTML = bots
+          .map((b) => {
+            const ago = Math.max(0, Math.floor((Date.now() - b.created_at) / 1000));
+            const isOnline = ago < 60;
+            return `<tr>
+              <td><strong>${b.bot_id}</strong></td>
+              <td><span class="badge ${isOnline ? "ok" : "err"}">${b.status}</span></td>
+              <td>${b.place_id || "-"}</td>
+              <td>${b.fps || 0}</td>
+              <td>${b.note || "-"}</td>
+              <td class="muted">${ago} วิที่แล้ว</td>
+            </tr>`;
+          })
+          .join("");
+      } catch (e) {
+        tbody.innerHTML = `<tr><td colspan="6" style="color:#ef4444;">Error: ${e.message}</td></tr>`;
+      }
+    }
+
+    async function runAI() {
+      const mode = document.getElementById("aiMode").value;
+      const prompt = document.getElementById("aiPrompt").value.trim();
+      const autoSaveId = document.getElementById("aiAutoSaveId").value.trim();
+      const out = document.getElementById("aiResult");
+      if (!prompt) return toast("กรุณาใส่ข้อความหรือ Remote Log ก่อนครับ");
+      out.textContent = "⏳ กำลังวิเคราะห์ด้วย AI...";
+      try {
+        const data = await apiFetch("/api/ai", {
+          method: "POST",
+          body: JSON.stringify({ mode, prompt, autoSaveId }),
+        });
+        out.textContent = data.answer + (data.savedRawUrl ? `\n\n✅ บันทึกอัตโนมัติแล้วที่: ${data.savedRawUrl}` : "");
+        if (data.savedRawUrl) loadScriptList();
+      } catch (e) {
+        out.textContent = "❌ Error: " + e.message;
+      }
+    }
+
+    async function runSearch() {
+      const q = document.getElementById("searchQuery").value.trim();
+      const box = document.getElementById("searchResults");
+      if (!q) return;
+      box.innerHTML = '<div class="muted">กำลังค้นหาจาก ScriptBlox + GitHub...</div>';
+      try {
+        const data = await apiFetch(`/api/search?q=${encodeURIComponent(q)}`);
+        if (!data.results.length) {
+          box.innerHTML = '<div class="muted">ไม่พบผลลัพธ์</div>';
+          return;
+        }
+        box.innerHTML = data.results
+          .map(
+            (r) => `
+          <div class="list-item" style="flex-direction:column; align-items:flex-start;">
+            <div><span class="badge">${r.source}</span> <strong>${r.title}</strong> <span class="muted">(${r.game})</span></div>
+            <div class="muted" style="word-break:break-word;">${r.snippet}</div>
+            <a href="${r.url}" target="_blank" style="color:var(--accent); font-size:0.82rem;">เปิดดูต้นทาง ↗</a>
+          </div>`
+          )
+          .join("");
+      } catch (e) {
+        box.innerHTML = `<div style="color:#ef4444;">Error: ${e.message}</div>`;
+      }
+    }
+
+    async function runProxy() {
+      const url = document.getElementById("proxyUrl").value.trim();
+      if (!url) return toast("ใส่ URL ที่ต้องการดึงก่อนครับ");
+      try {
+        const data = await apiFetch(`/api/proxy?url=${encodeURIComponent(url)}`);
+        document.getElementById("proxyOutput").value = data.body || "";
+        toast(`ดึงข้อมูลสำเร็จ (HTTP ${data.status})`);
+      } catch (e) {
+        toast("Error: " + e.message);
+      }
+    }
+
+    function sendProxyToEditor() {
+      const txt = document.getElementById("proxyOutput").value;
+      if (!txt) return toast("ยังไม่มีข้อมูลในช่อง Proxy");
+      document.getElementById("scriptCode").value = txt;
+      document.querySelectorAll("nav.tabs button")[0].click();
+      toast("ส่งโค้ดไปยังแท็บคลังสคริปต์แล้ว");
+    }
+
+    function buildLoaderCode() {
+      const id = document.getElementById("loaderScriptId").value.trim() || "hub";
+      const key = localStorage.getItem("nexus_delta_key") || "YOUR_DELTA_KEY";
+      const snippet = `-- วิธีที่ 1: บรรทัดเดียว (ง่ายสุดสำหรับ Delta)
+loadstring(game:HttpGet("${originUrl}/raw/${id}?key=${encodeURIComponent(key)}"))()
+
+-- วิธีที่ 2: แบบส่ง Header ลับ (กันลิงก์หลุด)
+local req = (http and http.request) or http_request or request
+local res = req({
+    Url = "${originUrl}/raw/${id}",
+    Method = "GET",
+    Headers = { ["X-Nexus-Key"] = "${key}", ["X-Place-Id"] = tostring(game.PlaceId) }
+})
+if res and res.StatusCode == 200 then loadstring(res.Body)() end`;
+      document.getElementById("loaderPreview").textContent = snippet;
+    }
+
+    async function loadCloudCfg() {
+      const u = document.getElementById("cfgUserId").value.trim() || "default";
+      try {
+        const data = await apiFetch(`/api/config/${encodeURIComponent(u)}`);
+        document.getElementById("cfgJson").value = JSON.stringify(data.config || {}, null, 2);
+        toast("โหลด Cloud Config แล้ว");
+      } catch (e) {
+        toast("Error: " + e.message);
+      }
+    }
+
+    async function saveCloudCfg() {
+      const u = document.getElementById("cfgUserId").value.trim() || "default";
+      try {
+        const parsed = JSON.parse(document.getElementById("cfgJson").value);
+        await apiFetch(`/api/config/${encodeURIComponent(u)}`, {
+          method: "POST",
+          body: JSON.stringify({ config: parsed }),
+        });
+        toast("บันทึก Cloud Config แล้ว!");
+      } catch (e) {
+        toast("JSON หรือ API Error: " + e.message);
+      }
+    }
+
+    // Init on page load
+    window.addEventListener("DOMContentLoaded", () => {
+      document.getElementById("pinInput").value = localStorage.getItem("nexus_pin") || "";
+      document.getElementById("keyInput").value = localStorage.getItem("nexus_delta_key") || "";
+      checkHealth();
+      loadScriptList();
+      buildLoaderCode();
+    });
+  </script>
+</body>
+</html>
