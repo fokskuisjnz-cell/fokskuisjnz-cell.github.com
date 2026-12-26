@@ -45,3 +45,27 @@ CREATE TABLE IF NOT EXISTS script_versions (
 
 CREATE INDEX IF NOT EXISTS idx_script_ver
     ON script_versions (script_id, version_num DESC);
+
+-- หน้าเว็บอ่าน Log ล่าสุด และ /api/telemetry ลบแถวเก่า โดยเรียงตามเวลาอย่างเดียว
+CREATE INDEX IF NOT EXISTS idx_telemetry_time
+    ON telemetry_logs (created_at DESC);
+
+-- ลบคำสั่งที่เก่ากว่า 24 ชั่วโมงอัตโนมัติ (กันตารางโตเรื่อย ๆ และกันคำสั่งค้างถูกรันทีหลัง)
+CREATE TRIGGER IF NOT EXISTS trg_cmd_prune
+AFTER INSERT ON bot_commands
+BEGIN
+    DELETE FROM bot_commands WHERE created_at < NEW.created_at - 86400000;
+END;
+
+-- เก็บประวัติสคริปต์ไว้ 20 เวอร์ชันล่าสุดต่อสคริปต์
+CREATE TRIGGER IF NOT EXISTS trg_script_ver_prune
+AFTER INSERT ON script_versions
+BEGIN
+    DELETE FROM script_versions
+    WHERE script_id = NEW.script_id
+      AND id NOT IN (
+          SELECT id FROM script_versions
+          WHERE script_id = NEW.script_id
+          ORDER BY id DESC LIMIT 20
+      );
+END;
