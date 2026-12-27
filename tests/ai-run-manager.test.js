@@ -105,13 +105,13 @@ test("handler failure is persisted and is not automatically retried", async () =
   await assert.rejects(() => f.manager.retry("job-a", "session-a"), /retry_not_idempotent_safe/);
 });
 test("retry is bounded and requires trusted idempotency safety", async () => {
-  let executions = 0;
-  const executor = { async execute(plan) { executions++; return { jobId: plan.planId, status: executions === 1 ? "failed" : "completed" }; },
+  let executions = 0; const idempotencyKeys = [];
+  const executor = { async execute(plan, context) { executions++; idempotencyKeys.push(context.idempotencyKey); return { jobId: plan.planId, status: executions === 1 ? "failed" : "completed" }; },
     async resume() {}, cancel() {}, getJob() { return null; } };
   const f = fixture({ executor, retrySafetyResolver: async () => true }); await create(f.manager);
   assert.equal((await f.manager.start("job-a", "session-a")).status, "failed");
   assert.equal((await f.manager.retry("job-a", "session-a")).status, "completed");
-  assert.equal(executions, 2);
+  assert.equal(executions, 2); assert.deepEqual(idempotencyKeys, ["job-a", "job-a"]);
   await assert.rejects(() => f.manager.retry("job-a", "session-a"), /retry_limit_or_state/);
 });
 test("job identity, plan and actor cannot be overwritten by lifecycle requests", async () => {
