@@ -52,7 +52,7 @@ test("preview page does not contain remote execution or network request primitiv
 });
 
 test("inline browser script parses without syntax errors", () => {
-  const scripts = [...page.matchAll(/<script>([\\s\\S]*?)<\\/script>/g)];
+  const scripts = [...page.matchAll(/<script>([\s\S]*?)<\/script>/g)];
   assert.equal(scripts.length, 1);
   assert.doesNotThrow(() => new vm.Script(scripts[0][1]));
 });
