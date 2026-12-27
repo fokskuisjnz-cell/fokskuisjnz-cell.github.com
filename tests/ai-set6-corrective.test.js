@@ -245,7 +245,7 @@ test("Run Manager fails closed on Audit readiness and append failures before cre
  f.setFailAppend(false);
  await manager.create({jobId:"run-start-audit",idempotencyKey:"key-start",plan:{goal:"run",steps:[{id:"s1",tool:"mock.read",input:{}}]},identityProof:"proof"});
  f.setFailAppend(true);
- await assert.rejects(()=>manager.start("run-start-audit","proof"),/run_audit_append_failed/);
+ await assert.rejects(()=>manager.start("run-start-audit","proof"),/audit_write_failed/);
  assert.equal(storage.get("run-start-audit").status,"queued");
  assert.equal(executions,0);
 });
