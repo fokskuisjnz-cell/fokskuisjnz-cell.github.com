@@ -85,7 +85,7 @@ test("approval pause is persisted and resumes through Executor approval path", a
   const f = fixture({ executor }); await create(f.manager);
   assert.equal((await f.manager.start("job-a", "session-a")).status, "paused");
   assert.equal((await f.manager.resume("job-a", "session-a", { token: "approved" })).status, "completed");
-  assert.deepEqual(calls, ["execute", { token: "approved" }]);
+  assert.deepEqual(calls, ["execute", { approvalProof: { token: "approved" } }]);
 });
 test("unauthorized state transitions are rejected", async () => {
   const f = fixture(); await create(f.manager); f.deny();
