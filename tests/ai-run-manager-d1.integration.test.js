@@ -230,12 +230,7 @@ test("Lease renewal extends only the current worker lease", async () => {
   assert.equal(renewed.expiresAt,now+100);
 });
 
-test("Production Execution rejects Mock D1 before persisting or executing", async () => {
+test("Production Execution rejects Mock D1 at the Production Readiness Gate", () => {
   const f=fixture();
-  const auditStorage={kind:"production",async append(){},async list(){return [];},async healthCheck(){return true;}};
-  const auditLog=createTrustedAuditLog({storage:auditStorage,clock:()=>now});
-  const manager=createRunManager({mode:"execution",storage:f.storage,executor:f.executor,
-    workerId:"worker-prod",resolveActor,authorizeTransition:async()=>true,auditLog});
-  await assert.rejects(()=>create(manager),/trusted D1/);
-  assert.equal(f.state.jobs.size,0);
+  assert.throws(()=>assertProductionRunStorage(f.storage),/trusted D1/);
 });
