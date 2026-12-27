@@ -11,6 +11,7 @@ local NEXUS = {
     BASE_URL    = "https://YOUR-SITE.pages.dev", -- แก้เป็นโดเมน Cloudflare Pages ของคุณ
     DELTA_KEY   = "YOUR_DELTA_KEY",              -- แก้ให้ตรงกับ DELTA_KEY ใน Cloudflare
     RAW_KEY     = "",                            -- ใส่เมื่อแยก RAW_KEY ใน Cloudflare (ว่าง = ใช้ DELTA_KEY)
+    CONFIG_KEY  = (getgenv and getgenv().NEXUS_CONFIG_KEY) or "", -- Optional dedicated DELTA_CONFIG_KEY; do not commit its value
     SCRIPT_ID   = "hub",                         -- ชื่อ ID สคริปต์ที่เซฟไว้บนเว็บ (/raw/hub)
     POLL_SEC    = 8,                             -- ความถี่เช็กคำสั่งจากหน้าเว็บ (วินาที)
     HEARTBEAT   = 25,                            -- ความถี่ส่งสถานะบอท (วินาที)
@@ -27,9 +28,9 @@ local BOT_ID = LP.Name .. "_" .. tostring(LP.UserId)
 -- Cross-executor HTTP wrapper (Delta supports request / http_request)
 local httpReq = (syn and syn.request) or (http and http.request) or http_request or request
 
-local function nexusRequest(method, path, bodyTable)
+local function nexusRequest(method, path, bodyTable, overrideKey)
     local fullUrl = NEXUS.BASE_URL .. path
-    local key = NEXUS.DELTA_KEY
+    local key = overrideKey or NEXUS.DELTA_KEY
     if NEXUS.RAW_KEY ~= "" and string.sub(path, 1, 5) == "/raw/" then
         key = NEXUS.RAW_KEY
     end
@@ -50,14 +51,9 @@ local function nexusRequest(method, path, bodyTable)
             return true, res.Body
         end
         return false, res and res.StatusCode or "request_failed"
-    elseif method == "GET" then
-        local sep = string.find(fullUrl, "?", 1, true) and "&" or "?"
-        local ok, body = pcall(function()
-            return game:HttpGet(fullUrl .. sep .. "key=" .. HttpService:UrlEncode(key))
-        end)
-        return ok, body
     end
-    return false, "no_http_method"
+    -- Do not fall back to HttpGet: query-string credentials leak into logs/history.
+    return false, "secure_request_unavailable"
 end
 
 -- 1) Global Control Flag for your scripts
@@ -82,7 +78,11 @@ end
 
 getgenv().NEXUS_SAVE_CONFIG = function(tbl)
     getgenv().NEXUS_STATE.Config = tbl
-    nexusRequest("POST", "/api/config/" .. tostring(LP.UserId), { config = tbl })
+    if NEXUS.CONFIG_KEY == "" then
+        warn("[NEXUS] Cloud config write disabled: set NEXUS_CONFIG_KEY in executor runtime and DELTA_CONFIG_KEY in Cloudflare.")
+        return false, "config_key_not_set"
+    end
+    return nexusRequest("POST", "/api/config/" .. tostring(LP.UserId), { config = tbl }, NEXUS.CONFIG_KEY)
 end
 
 -- 3) Load & Run Main Script from /raw/[SCRIPT_ID]
