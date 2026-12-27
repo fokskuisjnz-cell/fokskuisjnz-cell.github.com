@@ -1,7 +1,7 @@
 import { createPlan } from "../../lib/ai-core/planner.js";
 
 const unavailable = Object.freeze({
-  execution: false,
+  enabled: false,
   reason: "trusted_production_storage_and_audit_adapters_unavailable",
 });
 
