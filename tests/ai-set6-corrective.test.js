@@ -234,7 +234,7 @@ test("Run Manager fails closed on Audit readiness and append failures before cre
  const f=trustedAuditFixture();
  const storage=createMockRunStorage();let executions=0;
  const executor={async execute(){executions++;return {status:"completed"};},async resume(){return {status:"completed"};},cancel(){},getJob(){return null;}};
- const manager=createRunManager({storage,executor,workerId:"run-worker",auditLog:f.audit,
+ const manager=createRunManager({mode:"test",storage,executor,workerId:"run-worker",auditLog:f.audit,
   resolveActor:async()=>({id:"actor-1",active:true}),authorizeTransition:async()=>true});
  f.setReady(false);
  await assert.rejects(()=>manager.create({jobId:"run-create-ready",idempotencyKey:"key-ready",plan:{goal:"run",steps:[{id:"s1",tool:"mock.read",input:{}}]},identityProof:"proof"}),/trusted_audit_unavailable/);

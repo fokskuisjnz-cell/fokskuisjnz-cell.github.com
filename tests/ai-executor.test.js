@@ -8,7 +8,7 @@ const def={name:"mock.read",description:"Mock read",inputSchema:{type:"object",p
 const plan=(id="job-1",rid="doc-1")=>createPlan({planId:id,goal:"Mock read",steps:[{id:"s1",tool:"mock.read",input:{resourceId:rid}}]});
 function setup({denied=false,approval=false,handler,toolOverrides={}}={}) {
  const registry=createToolRegistry();registry.registerTool({...def,...toolOverrides});let calls=0;const usedApprovals=new Set();
- const pe=createPermissionEngine({resolveActor:async()=>({id:"user-1",active:true,permissions:denied?[]:["mock.read"]}),
+ const pe=createPermissionEngine({mode:"test",resolveActor:async()=>({id:"user-1",active:true,permissions:denied?[]:["mock.read"]}),
  resolveResource:async({resource})=>({exists:true,allowed:true,resource,ownerId:resource.id==="victim"?"victim-owner":"user-1"}),
  consumeApproval:async(p,c)=>{
    if(!p||p.actorId!==c.actorId||p.action!==c.action||p.resourceType!==c.resource.type||
@@ -29,10 +29,10 @@ test("approval requirement pauses and valid bound approval resumes",async()=>{co
 test("mismatched approval remains paused and never invokes handler",async()=>{const {ex,calls}=setup({approval:true});await ex.execute(plan("bad-approval"),{identityProof:"session"});const result=await ex.resume("bad-approval",{approvalProof:{actorId:"user-1",action:"read",resourceType:"document",resourceId:"doc-1",taskId:"wrong",expiresAt:Date.now()+30000,nonce:"wrong-task"}});assert.equal(result.status,"paused");assert.equal(calls(),0);});
 test("handler failure stops job and is not retried",async()=>{const {ex,calls}=setup({handler:()=>{throw Error("mock failure");}});const p=plan("failure");assert.equal((await ex.execute(p,{identityProof:"session"})).status,"failed");await ex.execute(p,{identityProof:"session"});assert.equal(calls(),1);});
 test("duplicate job execution is idempotent and changed plan id is rejected",async()=>{const {ex,calls}=setup();const p=plan("once");await ex.execute(p,{identityProof:"session"});await ex.execute(p,{identityProof:"session"});assert.equal(calls(),1);await assert.rejects(()=>ex.execute(plan("once","other"),{identityProof:"session"}),/different plan/);});
-test("missing handler and malformed authorization context fail closed",async()=>{const registry=createToolRegistry();registry.registerTool(def);const pe=createPermissionEngine({resolveActor:async()=>({id:"u",active:true,permissions:["mock.read"]}),resolveResource:async({resource})=>({exists:true,allowed:true,resource,ownerId:"user-1"}),policies:[{action:"read",resourceType:"document",permission:"mock.read",riskLevel:"low"}]});const ex=createExecutor({mode:"test",toolRegistry:registry,permissionEngine:pe,handlers:new Map(),resolveAuthorization:async()=>({action:"read",resource:{type:"document",id:"x"}})});assert.equal((await ex.execute(plan("missing"),{identityProof:"s"})).error,"handler_not_registered");});
+test("missing handler and malformed authorization context fail closed",async()=>{const registry=createToolRegistry();registry.registerTool(def);const pe=createPermissionEngine({mode:"test",resolveActor:async()=>({id:"u",active:true,permissions:["mock.read"]}),resolveResource:async({resource})=>({exists:true,allowed:true,resource,ownerId:"user-1"}),policies:[{action:"read",resourceType:"document",permission:"mock.read",riskLevel:"low"}]});const ex=createExecutor({mode:"test",toolRegistry:registry,permissionEngine:pe,handlers:new Map(),resolveAuthorization:async()=>({action:"read",resource:{type:"document",id:"x"}})});assert.equal((await ex.execute(plan("missing"),{identityProof:"s"})).error,"handler_not_registered");});
 test("paused jobs can be cancelled without invoking handlers",async()=>{const {ex,calls}=setup({approval:true});await ex.execute(plan("cancel"),{identityProof:"session"});assert.equal(ex.cancel("cancel").cancelled,true);assert.equal(ex.getJob("cancel").status,"cancelled");assert.equal(calls(),0);});
 
-test("snapshots trusted handlers so external Map mutation cannot replace execution code",async()=>{const registry=createToolRegistry();registry.registerTool(def);const pe=createPermissionEngine({resolveActor:async()=>({id:"user-1",active:true,permissions:["mock.read"]}),resolveResource:async({resource})=>({exists:true,allowed:true,resource,ownerId:"user-1"}),policies:[{action:"read",resourceType:"document",permission:"mock.read",riskLevel:"low"}]});let safeCalls=0,badCalls=0;const handlers=new Map([["mock.read",async()=>{safeCalls++;return "safe";}]]);const ex=createExecutor({mode:"test",toolRegistry:registry,permissionEngine:pe,handlers,resolveAuthorization:async()=>({action:"read",resource:{type:"document",id:"doc-1"}})});handlers.set("mock.read",async()=>{badCalls++;return "replaced";});const result=await ex.execute(plan("handler-snapshot"),{identityProof:"session"});assert.equal(result.status,"completed");assert.equal(safeCalls,1);assert.equal(badCalls,0);});
+test("snapshots trusted handlers so external Map mutation cannot replace execution code",async()=>{const registry=createToolRegistry();registry.registerTool(def);const pe=createPermissionEngine({mode:"test",resolveActor:async()=>({id:"user-1",active:true,permissions:["mock.read"]}),resolveResource:async({resource})=>({exists:true,allowed:true,resource,ownerId:"user-1"}),policies:[{action:"read",resourceType:"document",permission:"mock.read",riskLevel:"low"}]});let safeCalls=0,badCalls=0;const handlers=new Map([["mock.read",async()=>{safeCalls++;return "safe";}]]);const ex=createExecutor({mode:"test",toolRegistry:registry,permissionEngine:pe,handlers,resolveAuthorization:async()=>({action:"read",resource:{type:"document",id:"doc-1"}})});handlers.set("mock.read",async()=>{badCalls++;return "replaced";});const result=await ex.execute(plan("handler-snapshot"),{identityProof:"session"});assert.equal(result.status,"completed");assert.equal(safeCalls,1);assert.equal(badCalls,0);});
 
 const boundApproval=(jobId,overrides={})=>({
  actorId:"user-1",action:"read",resourceType:"document",resourceId:"doc-1",
@@ -93,4 +93,21 @@ test("uncertain execution is terminal and cannot be cancelled",async()=>{
  assert.deepEqual(uncertain.cancel("uncertain-cancel"),{cancelled:false,reason:"job_terminal"});
  assert.equal(uncertain.getJob("uncertain-cancel").status,"uncertain");
  assert.equal(handlerCalls,1);
+});
+
+test("restores a paused Executor checkpoint into a fresh Executor with fresh identity proof",async()=>{
+ const first=setup({approval:true});
+ const checkpoint=await first.ex.execute(plan("durable-approval"),{identityProof:"old-session",idempotencyKey:"durable-approval"});
+ assert.equal(checkpoint.status,"paused");
+ const restarted=setup({approval:true});
+ const restored=await restarted.ex.restore("durable-approval",{
+  plan:plan("durable-approval"),checkpoint,identityProof:"fresh-session",idempotencyKey:"durable-approval"
+ });
+ assert.equal(restored.status,"paused");
+ const done=await restarted.ex.resume("durable-approval",{
+  approvalProof:boundApproval("durable-approval",{nonce:"durable-approved"})
+ });
+ assert.equal(done.status,"completed");
+ assert.equal(first.calls(),0);
+ assert.equal(restarted.calls(),1);
 });

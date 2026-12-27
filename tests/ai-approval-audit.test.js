@@ -90,7 +90,7 @@ test("approval required pauses Run Manager and resumes only with approved bound 
   const registry=createToolRegistry();
   registry.registerTool({name:"mock.write",description:"Mock write",inputSchema:{type:"object",properties:{resourceId:{type:"string"}},required:["resourceId"],additionalProperties:false},permission:"doc.write",riskLevel:"high",enabled:true});
   let handlerCalls=0;
-  const permission=createPermissionEngine({
+  const permission=createPermissionEngine({mode:"test",
     resolveActor:async()=>({id:"actor-user",active:true,permissions:["doc.write"]}),
     resolveResource:async({resource})=>({exists:true,allowed:true,resource,ownerId:"actor-user"}),
     consumeApproval:(proof,context)=>approvals.consumeApproval(proof,context),
@@ -134,7 +134,7 @@ test("audit failure prevents handler side effects",async()=>{
   registry.registerTool({name:"mock.write",description:"Mock write",inputSchema:{type:"object",properties:{resourceId:{type:"string"}},required:["resourceId"]},permission:"doc.write",riskLevel:"low",enabled:true});
   let calls=0;
   const auditLog={append:async()=>{throw Error("audit storage offline");}};
-  const permission=createPermissionEngine({resolveActor:async()=>({id:"actor-user",active:true,permissions:["doc.write"]}),
+  const permission=createPermissionEngine({mode:"test",resolveActor:async()=>({id:"actor-user",active:true,permissions:["doc.write"]}),
     resolveResource:async({resource})=>({exists:true,allowed:true,resource,ownerId:"actor-user"}),
     auditLog,policies:[{action:"write",resourceType:"document",permission:"doc.write",riskLevel:"low"}]});
   const executor=createExecutor({mode:"test",toolRegistry:registry,permissionEngine:permission,auditLog,

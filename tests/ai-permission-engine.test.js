@@ -13,6 +13,7 @@ const resolver = async (proof) => proof === "valid-session" ? actor : null;
 const resourceResolver = async ({ resource }) => ({ exists: true, allowed: true, resource: { ...resource }, ownerId: "user-42" });
 const request = (overrides = {}) => ({ identityProof: "valid-session", action: "read", resource: { type: "script", id: "script-1" }, ...overrides });
 const makeEngine = (options = {}) => createPermissionEngine({
+  mode: "test",
   resolveActor: resolver, resolveResource: resourceResolver, policies, ...options,
 });
 const approvalStore = () => {
@@ -32,8 +33,9 @@ const validApproval = (overrides = {}) => ({
 });
 
 test("requires trusted identity and resource resolvers", async () => {
-  assert.throws(() => createPermissionEngine({ policies }), /resolveActor/);
-  assert.throws(() => createPermissionEngine({ resolveActor: resolver, policies }), /resolveResource/);
+  assert.throws(() => createPermissionEngine({ policies }), /trusted server-side Resource Resolver/);
+  assert.throws(() => createPermissionEngine({ mode: "test", policies }), /resolveActor/);
+  assert.throws(() => createPermissionEngine({ mode: "test", resolveActor: resolver, policies }), /resolveResource/);
   const engine = makeEngine({ resolveActor: async () => null });
   assert.equal((await engine.authorize(request())).reason, "invalid_or_inactive_actor");
 });
