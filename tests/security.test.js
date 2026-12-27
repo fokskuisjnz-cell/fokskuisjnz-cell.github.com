@@ -5,6 +5,9 @@ import { isBlockedHost, onRequestGet as proxyGet } from "../functions/api/proxy.
 import { onRequestPost as commandPost } from "../functions/api/cmd/[botId].js";
 import { onRequestGet as rawGet } from "../functions/raw/[id].js";
 import { onRequestGet as aiStatus, onRequestPost as aiPost } from "../functions/api/ai.js";
+import { onRequestPost as saveScript } from "../functions/api/scripts.js";
+import { onRequestPost as telemetryPost } from "../functions/api/telemetry.js";
+import { nextScriptVersion } from "../lib/script-history.js";
 import { readFile } from "node:fs/promises";
 import vm from "node:vm";
 
@@ -121,4 +124,86 @@ test("AI status exposes only configured flags, never key values", async () => {
   assert.equal(body.includes("also-secret"), false);
   assert.equal(body.includes('"slot":1'), true);
   assert.equal(body.includes('"slot":3'), true);
+});
+
+
+test("script version number never resets after KV is recreated", async () => {
+  let saved = null;
+  const env = {
+    NEXUS_KV: {
+      get: async () => JSON.stringify({ id: "hub", version: 1 }),
+      put: async (key, value) => { saved = JSON.parse(value); },
+    },
+    NEXUS_DB: {
+      prepare: (sql) => ({
+        bind: (...args) => ({
+          first: async () => ({ max_version: 5 }),
+          run: async () => ({ success: true, args }),
+        }),
+      }),
+    },
+  };
+  assert.equal(await nextScriptVersion(env, "hub", 1), 6);
+  const response = await saveScript({
+    request: new Request("https://nexus.example/api/scripts", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: "hub", code: "return true" }),
+    }),
+    env,
+  });
+  const data = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(data.version, 6);
+  assert.equal(data.historySaved, true);
+  assert.equal(saved.version, 6);
+});
+
+test("telemetry heartbeat does not delete historical D1 rows", async () => {
+  const statements = [];
+  const env = {
+    NEXUS_DB: {
+      prepare: (sql) => {
+        statements.push(sql);
+        return { bind: () => ({ run: async () => ({ success: true }) }) };
+      },
+    },
+  };
+  const response = await telemetryPost({
+    request: new Request("https://nexus.example/api/telemetry", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ botId: "test-bot", status: "ONLINE" }),
+    }),
+    env,
+  });
+  assert.equal(response.status, 200);
+  assert.equal(statements.length, 1);
+  assert.equal(statements.some((sql) => /^\\s*DELETE/i.test(sql)), false);
+});
+
+test("script history write failure is reported without hiding KV save", async () => {
+  const env = {
+    NEXUS_KV: {
+      get: async () => null,
+      put: async () => {},
+    },
+    NEXUS_DB: {
+      prepare: (sql) => ({
+        bind: () => ({
+          first: async () => ({ max_version: 0 }),
+          run: async () => { throw new Error("simulated D1 failure"); },
+        }),
+      }),
+    },
+  };
+  const response = await saveScript({
+    request: new Request("https://nexus.example/api/scripts", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: "new-script", code: "return true" }),
+    }),
+    env,
+  });
+  const data = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(data.historySaved, false);
+  assert.match(data.warning, /D1 version history/);
 });
