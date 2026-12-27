@@ -82,7 +82,7 @@ export async function onRequest(context) {
       kv_bound: Boolean(env.NEXUS_KV),
       d1_bound: Boolean(env.NEXUS_DB),
       delta_key_enabled: Boolean(deltaKey),
-      ai_enabled: Boolean(env.GEMINI_API_KEY || env.GEMINI_API_KEY_1 || env.OPENAI_API_KEY),
+      ai_enabled: Boolean(env.GEMINI_API_KEY || env.OPENAI_API_KEY || [1, 2, 3, 4, 5].some((slot) => env[`GEMINI_API_KEY_${slot}`])),
     }), request);
   }
 
