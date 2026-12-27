@@ -173,10 +173,18 @@ test("Execution Mode fails closed on Audit append failure before Handler",async(
 test("Approval approve and consume require a healthy Trusted Audit Adapter",async()=>{
   const f=trustedAuditFixture(),engine=executionApproval(f.audit);
   const request=await engine.requestApproval(approvalBinding);
+  f.setFailAppend(true);
+  await assert.rejects(()=>engine.approve(request.approvalId,"approver-proof"),/audit_write_failed/);
+  assert.equal(engine.get(request.approvalId).status,"pending");
+  f.setFailAppend(false);
   f.setReady(false);
   await assert.rejects(()=>engine.approve(request.approvalId,"approver-proof"),/trusted_audit_unavailable/);
   assert.equal(engine.get(request.approvalId).status,"pending");
   f.setReady(true);await engine.approve(request.approvalId,"approver-proof");
+  f.setFailAppend(true);
+  await assert.rejects(()=>engine.consumeApproval({approvalId:request.approvalId},approvalBinding),/audit_write_failed/);
+  assert.equal(engine.get(request.approvalId).status,"approved");
+  f.setFailAppend(false);
   f.setReady(false);
   await assert.rejects(()=>engine.consumeApproval({approvalId:request.approvalId},approvalBinding),/trusted_audit_unavailable/);
   assert.equal(engine.get(request.approvalId).status,"approved");
