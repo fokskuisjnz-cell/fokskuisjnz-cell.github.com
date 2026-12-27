@@ -91,8 +91,12 @@ export async function onRequestPost(context) {
 
   const action = String(body.action || "").trim();
   const payload = typeof body.payload === "string" ? body.payload : JSON.stringify(body.payload || "");
-  if (!action) {
-    return Response.json({ error: "Missing 'action'" }, { status: 400 });
+  const allowedActions = new Set(["hop", "pause", "resume", "reload", "kill"]);
+  if (!allowedActions.has(action)) {
+    return Response.json({ error: "Unsupported command action" }, { status: 400 });
+  }
+  if (payload.length > 2048) {
+    return Response.json({ error: "Payload too large" }, { status: 413 });
   }
 
   const now = Date.now();
