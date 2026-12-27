@@ -1,0 +1,9 @@
+{
+  "name": "DevToolkit",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": { "DevToolkit": { "$path": "src/shared" } },
+    "ServerScriptService": { "DevToolkitServer": { "$path": "src/server" } },
+    "StarterPlayer": { "StarterPlayerScripts": { "DevToolkitClient": { "$path": "src/client" } } }
+  }
+}
