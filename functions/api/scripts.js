@@ -1,3 +1,5 @@
+import { nextScriptVersion, recordScriptVersion } from "../../lib/script-history.js";
+
 // NEXUS V7 Script Manager API (CRUD + Rollback Versioning)
 
 function sanitizeId(str) {
@@ -81,14 +83,20 @@ export async function onRequestPost(context) {
     return Response.json({ error: "Both 'id' and 'code' are required" }, { status: 400 });
   }
 
-  // Check existing version
-  let nextVersion = 1;
+  // Use the highest known version from D1 or the current KV record.
+  let currentKvVersion = 0;
   const existingRaw = await env.NEXUS_KV.get(`script:${id}`);
   if (existingRaw) {
     try {
-      const prev = JSON.parse(existingRaw);
-      nextVersion = (prev.version || 1) + 1;
+      const previous = JSON.parse(existingRaw);
+      currentKvVersion = Number(previous.version || 0);
     } catch {}
+  }
+  let nextVersion;
+  try {
+    nextVersion = await nextScriptVersion(env, id, currentKvVersion);
+  } catch {
+    return Response.json({ ok: false, error: "Unable to read script version history" }, { status: 503 });
   }
 
   const now = Date.now();
@@ -103,22 +111,17 @@ export async function onRequestPost(context) {
 
   await env.NEXUS_KV.put(`script:${id}`, JSON.stringify(payload));
 
-  // Save version snapshot to D1 if available
-  if (env.NEXUS_DB) {
-    try {
-      await env.NEXUS_DB.prepare(
-        "INSERT INTO script_versions (script_id, version_num, code, note, created_at) VALUES (?, ?, ?, ?, ?)"
-      )
-        .bind(id, nextVersion, code, String(body.note || `v${nextVersion}`), now)
-        .run();
-    } catch {}
-  }
+  const history = await recordScriptVersion(
+    env, id, nextVersion, code, String(body.note || `v${nextVersion}`), now
+  );
 
   const origin = new URL(request.url).origin;
   return Response.json({
     ok: true,
     id,
     version: nextVersion,
+    historySaved: history.saved,
+    warning: history.saved ? null : "Script saved to KV, but D1 version history was not updated",
     rawUrl: `${origin}/raw/${id}`,
   });
 }

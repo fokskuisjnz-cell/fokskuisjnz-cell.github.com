@@ -271,6 +271,7 @@
     <button onclick="switchTab('ai', this)">3. AI &amp; Remote Spy Audit</button>
     <button onclick="switchTab('search', this)">4. ค้นหา &amp; Proxy</button>
     <button onclick="switchTab('config', this)">5. Delta Loader &amp; Cloud Config</button>
+  <button onclick="switchTab('ai-studio', this)">6. AI Studio</button>
   </nav>
 
   <main>
@@ -319,11 +320,11 @@
             <option value="pause">⏸️ พักบอทชั่วคราว (Pause)</option>
             <option value="resume">▶️ ทำงานต่อ (Resume)</option>
             <option value="reload">🔄 โหลดสคริปต์ใหม่ (Hot Reload)</option>
-            <option value="exec">⚡ รันโค้ด Luau ทันที (Custom Exec)</option>
+            
             <option value="kill">🛑 สั่งปิด/เตะออกเกม (Kill Switch)</option>
           </select>
         </div>
-        <input id="c2Payload" placeholder="Payload เพิ่มเติม (เช่น ชื่อ scriptId ตอน reload หรือโค้ด Luau ตอน exec)" style="margin-bottom:10px;" />
+        <input id="c2Payload" placeholder="Payload เพิ่มเติม (เช่น ชื่อ scriptId ตอน reload)" style="margin-bottom:10px;" />
         <div class="row">
           <button class="warn" onclick="sendC2Command()">🚀 ส่งคำสั่งเข้าคิว</button>
           <button class="secondary" onclick="loadTelemetry()">🔄 อัปเดตสถานะบอท</button>
@@ -356,6 +357,11 @@
     <section id="tab-ai" class="tab-pane">
       <div class="card">
         <h3>🤖 AI Studio &amp; Remote Spy → Luau Auto-Generator</h3>
+        <div class="muted" style="margin-bottom:8px;">Gemini Key Pool รองรับสูงสุด 5 คีย์ • คีย์เก็บเป็น Cloudflare Secrets เท่านั้น • หน้านี้จะแสดงเฉพาะสถานะ ไม่แสดงค่าคีย์</div>
+        <div class="row">
+          <button class="secondary" onclick="refreshAiKeyStatus()">ตรวจสอบสถานะ AI Keys</button>
+          <span id="aiKeyPoolStatus" class="muted">ยังไม่ได้ตรวจสอบสถานะ</span>
+        </div>
         <div class="row">
           <select id="aiMode">
             <option value="remote_audit">🔍 วิเคราะห์ Remote Spy Log + เจนสคริปต์บอท</option>
@@ -428,6 +434,32 @@
         </div>
       </div>
     </section>
+    <section id="tab-ai-studio" class="tab-pane">
+      <div class="card"><h3>🧠 NEXUS AI Studio <span id="studioExecutionBadge" class="badge err">Execution Disabled</span></h3>
+        <p class="muted">AI Gateway และ Planner ใช้งานจริง • Jobs / Approval / Snapshot ถูกปิดจนกว่า Trusted Production Adapters พร้อม</p>
+        <div class="grid">
+          <div class="list-item"><strong>Assistant</strong><span class="badge ok">Available</span></div>
+          <div class="list-item"><strong>Operator</strong><span class="badge err">Locked</span></div>
+          <div class="list-item"><strong>Autonomous</strong><span class="badge err">Locked</span></div>
+        </div><div id="studioReadiness" class="code-box">กำลังตรวจสอบ AI Core Readiness...</div>
+        <div class="row"><button class="secondary" onclick="refreshAiStudio()">รีเฟรชสถานะ AI Core</button><button class="secondary" onclick="refreshStudioProviders()">รีเฟรช Provider Health</button></div>
+      </div>
+      <div class="grid">
+        <div class="card"><h3>💬 Chat / Command Center</h3><select id="studioMode"><option value="assistant">Assistant</option><option disabled>Operator — Locked</option><option disabled>Autonomous — Locked</option></select>
+          <textarea id="studioPrompt" placeholder="ถามเกี่ยวกับ Roblox Studio หรือระบบเกมที่คุณเป็นเจ้าของ..." style="min-height:110px"></textarea>
+          <div class="row"><button id="studioSend" onclick="runStudioChat()">ส่งข้อความให้ AI</button></div><div id="studioChatResult" class="code-box" aria-live="polite">ผลลัพธ์จาก AI จะแสดงที่นี่</div></div>
+        <div class="card"><h3>🧩 Task Plan Preview</h3><p class="muted">ตรวจสอบ Plan ผ่าน Planner โดยไม่สร้าง Job หรือเรียก Tool</p>
+          <textarea id="studioPlanJson" style="min-height:150px" placeholder='{"goal":"ตรวจสอบสถานะระบบ","steps":[{"id":"status","tool":"status.read","input":{}}]}'></textarea>
+          <div class="row"><button onclick="previewStudioPlan()">Validate Plan</button></div><div id="studioPlanResult" class="code-box">ยังไม่มี Plan Preview</div><div id="studioTimeline" aria-live="polite"></div></div>
+      </div>
+      <div class="grid">
+        <div class="card"><h3>📋 Run Management</h3><div class="code-box">Job Storage unavailable — ไม่มี Trusted Production Run Storage</div><button class="secondary" disabled>สร้าง Job / Pause / Resume / Cancel ถูกปิดไว้</button></div>
+        <div class="card"><h3>🛡️ Approval Center</h3><div class="code-box">Approval Queue unavailable — Mock/Test เท่านั้น</div><button class="secondary" disabled>Approve / Reject ถูกปิดไว้</button></div>
+        <div class="card"><h3>🕘 Snapshot &amp; Rollback</h3><div class="code-box">Snapshot History unavailable — ไม่มี Trusted Production Snapshot Adapter</div><button class="secondary" disabled>Rollback ถูกปิดไว้</button></div>
+        <div class="card"><h3>🔐 Provider Manager</h3><div id="studioProviders" class="code-box">โหลด Masked Status จาก API</div><p class="muted">Gemini Key Pool • OpenAI Fallback • Cooldown • ไม่แสดง API Keys</p></div>
+        <div class="card"><h3>📜 Audit History</h3><div class="code-box">Audit History unavailable — ไม่มี Trusted Durable Audit Adapter</div></div>
+      </div>
+    </section>
   </main>
 
   <div id="toast"></div>
@@ -444,20 +476,16 @@
     }
 
     function getAuthHeaders() {
-      const pin = localStorage.getItem("nexus_pin") || "";
-      const key = localStorage.getItem("nexus_delta_key") || "";
       return {
         "Content-Type": "application/json",
-        "X-Nexus-Pin": pin,
-        "X-Nexus-Key": key,
+        "X-Nexus-Pin": document.getElementById("pinInput").value.trim(),
+        "X-Nexus-Key": document.getElementById("keyInput").value.trim(),
       };
     }
 
     function saveAuth() {
-      localStorage.setItem("nexus_pin", document.getElementById("pinInput").value.trim());
-      localStorage.setItem("nexus_delta_key", document.getElementById("keyInput").value.trim());
-      localStorage.setItem("nexus_raw_key", document.getElementById("rawKeyInput").value.trim());
-      toast("บันทึก PIN & Delta Key แล้ว กำลังเชื่อมต่อ...");
+      // Credentials remain in memory only; re-enter them after a page reload.
+      toast("กำลังเชื่อมต่อโดยไม่บันทึกรหัสลงใน Browser...");
       checkHealth();
       loadScriptList();
       loadTelemetry();
@@ -527,13 +555,16 @@
     }
 
     function getRawKey() {
-      return localStorage.getItem("nexus_raw_key") || localStorage.getItem("nexus_delta_key") || "";
+      return document.getElementById("rawKeyInput").value.trim() ||
+        document.getElementById("keyInput").value.trim();
     }
 
     function makeDeltaLoadstring(id) {
       const key = getRawKey();
-      const qs = key ? `?key=${encodeURIComponent(key)}` : "";
-      return `loadstring(game:HttpGet("${originUrl}/raw/${id}${qs}"))()`;
+      return `-- Use request() and a header; never put credentials in the URL
+local req = (http and http.request) or http_request or request
+local res = req({ Url = "${originUrl}/raw/${id}", Method = "GET", Headers = { ["X-Nexus-Key"] = "${key}", ["X-Place-Id"] = tostring(game.PlaceId) } })
+if res and res.StatusCode == 200 then loadstring(res.Body)() end`;
     }
 
     async function saveScript() {
@@ -709,6 +740,23 @@ print("[NEXUS V7] Delta Script Running!")`;
       }
     }
 
+    async function refreshAiKeyStatus() {
+      const box = document.getElementById("aiKeyPoolStatus");
+      box.textContent = "กำลังตรวจสอบ...";
+      try {
+        const data = await apiFetch("/api/ai");
+        const configured = (data.gemini || []).filter((slot) => slot.configured);
+        const labels = configured.map((slot) =>
+          "Key " + slot.slot + (slot.coolingDown ? " (พักชั่วคราว)" : " (พร้อม)")
+        );
+        if (data.legacyGeminiConfigured) labels.push("Legacy Gemini");
+        if (data.openaiConfigured) labels.push("OpenAI Fallback");
+        box.textContent = labels.length ? labels.join(" • ") : "ยังไม่มี AI API Key ที่ตั้งค่าไว้";
+      } catch (e) {
+        box.textContent = "ตรวจสอบไม่ได้: " + e.message;
+      }
+    }
+
     async function runAI() {
       const mode = document.getElementById("aiMode").value;
       const prompt = document.getElementById("aiPrompt").value.trim();
@@ -784,11 +832,8 @@ print("[NEXUS V7] Delta Script Running!")`;
 
     function buildLoaderCode() {
       const id = document.getElementById("loaderScriptId").value.trim() || "hub";
-      const key = getRawKey() || "YOUR_RAW_KEY";
-      const snippet = `-- วิธีที่ 1: บรรทัดเดียว (ง่ายสุดสำหรับ Delta)
-loadstring(game:HttpGet("${originUrl}/raw/${id}?key=${encodeURIComponent(key)}"))()
-
--- วิธีที่ 2: แบบส่ง Header ลับ (กันลิงก์หลุด)
+      const key = getRawKey() || "ENTER_RAW_KEY_HERE";
+      const snippet = `-- Send credentials in a header, not the URL
 local req = (http and http.request) or http_request or request
 local res = req({
     Url = "${originUrl}/raw/${id}",
@@ -824,14 +869,43 @@ if res and res.StatusCode == 200 then loadstring(res.Body)() end`;
       }
     }
 
+    async function refreshAiStudio() {
+      const box = document.getElementById("studioReadiness"); box.textContent = "กำลังตรวจสอบ...";
+      try { const data = await apiFetch("/api/ai-studio");
+        const badge = document.getElementById("studioExecutionBadge");
+        badge.textContent = data.execution.enabled ? "Execution Ready" : "Execution Disabled"; badge.className = "badge " + (data.execution.enabled ? "ok" : "err");
+        box.textContent = JSON.stringify({ mode: data.mode, execution: data.execution, adapters: data.adapters, capabilities: data.capabilities }, null, 2);
+        await refreshStudioProviders();
+      } catch (e) { box.textContent = "Authorization / API unavailable: " + e.message + " — ใส่ NEXUS_PIN แล้วกดเชื่อมต่อ"; }
+    }
+    async function refreshStudioProviders() {
+      const box = document.getElementById("studioProviders");
+      try { const data = await apiFetch("/api/ai");
+        box.textContent = JSON.stringify({ gemini: (data.gemini || []).map(s => ({ slot: s.slot, configured: !!s.configured, coolingDown: !!s.coolingDown })), legacyGeminiConfigured: !!data.legacyGeminiConfigured, openaiFallbackConfigured: !!data.openaiConfigured, aiEnabled: !!data.aiEnabled, note: "Masked status only; secrets are never returned." }, null, 2);
+      } catch (e) { box.textContent = "Provider status unavailable: " + e.message; }
+    }
+    async function runStudioChat() {
+      const prompt = document.getElementById("studioPrompt").value.trim(), out = document.getElementById("studioChatResult"), send = document.getElementById("studioSend");
+      if (!prompt) return toast("กรุณาพิมพ์ข้อความก่อน"); send.disabled = true; out.textContent = "กำลังเรียก AI Gateway...";
+      try { const data = await apiFetch("/api/ai", { method: "POST", body: JSON.stringify({ mode: "general", prompt }) }); out.textContent = data.answer || "AI ไม่ส่งข้อความตอบกลับ"; }
+      catch (e) { out.textContent = "AI Gateway Error: " + e.message; } finally { send.disabled = false; }
+    }
+    async function previewStudioPlan() {
+      const out = document.getElementById("studioPlanResult"), timeline = document.getElementById("studioTimeline"); let proposal;
+      try { proposal = JSON.parse(document.getElementById("studioPlanJson").value); } catch { out.textContent = "JSON ไม่ถูกต้อง"; return; }
+      out.textContent = "กำลังตรวจสอบ Plan..."; timeline.textContent = "";
+      try { const data = await apiFetch("/api/ai-studio", { method: "POST", body: JSON.stringify({ action: "plan.preview", proposal }) });
+        out.textContent = JSON.stringify({ planId: data.plan.planId, goal: data.plan.goal, status: data.status, executionAllowed: data.executionAllowed, notice: data.notice }, null, 2);
+        timeline.innerHTML = data.plan.steps.map((step, i) => '<div class="list-item"><div><strong>' + escapeHtml(i + 1) + ". " + escapeHtml(step.id) + '</strong><div class="muted">Tool: ' + escapeHtml(step.tool) + " • Dependencies: " + escapeHtml((step.dependsOn || []).join(", ") || "none") + '</div></div><span class="badge">Pending</span></div>').join("");
+      } catch (e) { out.textContent = "Plan validation failed: " + e.message; }
+    }
     // Init on page load
     window.addEventListener("DOMContentLoaded", () => {
-      document.getElementById("pinInput").value = localStorage.getItem("nexus_pin") || "";
-      document.getElementById("keyInput").value = localStorage.getItem("nexus_delta_key") || "";
-      document.getElementById("rawKeyInput").value = localStorage.getItem("nexus_raw_key") || "";
+      // Credentials are never restored automatically.
       checkHealth();
       loadScriptList();
       buildLoaderCode();
+      refreshAiStudio();
     });
   </script>
 </body>

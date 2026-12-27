@@ -17,5 +17,8 @@ database_id = "4176d597-cd51-49c4-a2ae-c14edc1c62f4"
 
 # หมายเหตุ: ตั้งค่า Secrets ใน Cloudflare Dashboard -> Settings -> Environment variables
 # - NEXUS_PIN      = รหัสผ่านเข้าหน้าเว็บ (เช่น 123456)
-# - DELTA_KEY      = คีย์ลับสำหรับ Delta ดึง /raw/[id] และยิง /api/cmd (เช่น delta-secret-99)
-# - GEMINI_API_KEY = คีย์ Gemini API สำหรับแท็บ AI & Remote Spy Analyzer (ไม่บังคับ)
+# - DELTA_KEY        = คีย์สำหรับ GET /api/cmd/*, GET /api/config/* และ POST /api/telemetry
+# - DELTA_CONFIG_KEY_<ROBLOX_USER_ID> = คีย์แยกต่อผู้ใช้ สำหรับ POST /api/config/<userId> เท่านั้น
+# - GEMINI_API_KEY_1 ถึง GEMINI_API_KEY_5 = Gemini Key Pool (ไม่บังคับ)
+# - GEMINI_API_KEY   = Legacy single-key fallback; ใช้เมื่อไม่มี numbered keys
+# - OPENAI_API_KEY   = Optional provider fallback

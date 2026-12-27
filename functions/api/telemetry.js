@@ -27,12 +27,7 @@ export async function onRequestPost(context) {
         .bind(botId, player, placeId, status, fps, levelInfo, note, now)
         .run();
 
-      // Auto-prune old logs beyond 500 rows to keep DB tiny
-      await env.NEXUS_DB.prepare(
-        `DELETE FROM telemetry_logs WHERE id NOT IN (
-           SELECT id FROM telemetry_logs ORDER BY created_at DESC LIMIT 500
-         )`
-      ).run();
+      // Keep historical telemetry; no request-triggered row deletion.
 
       return Response.json({ ok: true, storage: "d1", timestamp: now });
     } catch (err) {
