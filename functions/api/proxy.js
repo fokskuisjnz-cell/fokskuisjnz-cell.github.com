@@ -1,5 +1,5 @@
 // Authenticated edge proxy. Validate every redirect hop to reduce SSRF exposure.
-function isBlockedHost(hostname) {
+export function isBlockedHost(hostname) {
   const host = String(hostname || "").toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
   if (!host || host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".internal")) return true;
   if (host === "metadata.google.internal" || host === "metadata.google") return true;
