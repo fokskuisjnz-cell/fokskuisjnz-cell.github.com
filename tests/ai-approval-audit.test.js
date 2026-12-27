@@ -111,7 +111,7 @@ test("approval required pauses Run Manager and resumes only with approved bound 
   assert.equal(handlerCalls,0);
   const executorJob=executor.getJob("job-approval");
   const approvalId=executorJob.approvalRequest.approvalId;
-  await assert.rejects(()=>manager.resume("job-approval","user-session",{approvalId:"forged"}),/approval_invalid|Job is not waiting|approval/i);
+  const rejected=await manager.resume("job-approval","user-session",{approvalId:"forged"});\n  assert.equal(rejected.status,"paused");\n  assert.equal(handlerCalls,0);
   await approvals.approve(approvalId,"approver-session");
   const completed=await manager.resume("job-approval","user-session",{approvalId});
   assert.equal(completed.status,"completed");
