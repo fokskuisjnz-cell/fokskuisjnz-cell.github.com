@@ -45,7 +45,10 @@ export async function onRequestPost(context) {
   const userId = cleanUser(params.userId);
 
   if (!["admin", "config-writer"].includes(context.data?.authRole)) {
-    return Response.json({ ok: false, error: "Config write requires admin or DELTA_CONFIG_KEY" }, { status: 403 });
+    return Response.json({ ok: false, error: "Config write requires admin or a user-scoped config key" }, { status: 403 });
+  }
+  if (context.data?.authRole === "config-writer" && context.data.configUserId !== userId) {
+    return Response.json({ ok: false, error: "Config key is not authorized for this user" }, { status: 403 });
   }
 
   let rawBody;
