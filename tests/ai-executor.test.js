@@ -79,3 +79,18 @@ test("passes a stable step idempotency key to the trusted handler",async()=>{
  assert.equal((await ex.execute(plan("stable-key"),{identityProof:"session"})).status,"completed");
  assert.equal(received,"stable-key:s1");
 });
+
+
+test("uncertain execution is terminal and cannot be cancelled",async()=>{
+ const registry=createToolRegistry();registry.registerTool(def);let handlerCalls=0;
+ const uncertain=createExecutor({mode:"test",toolRegistry:registry,
+  permissionEngine:{authorize:async()=>({decision:"allow",actorId:"user-1",permission:"mock.read",riskLevel:"low",action:"read",resource:{type:"document",id:"doc-1"}})},
+  handlers:new Map([["mock.read",async()=>{handlerCalls++;return {persisted:true};}]]),
+  resolveAuthorization:async()=>({action:"read",resource:{type:"document",id:"doc-1"}}),
+  auditLog:{append:async event=>{if(event.type==="tool.call.completed")throw Error("audit offline");}}});
+ const result=await uncertain.execute(plan("uncertain-cancel"),{identityProof:"session"});
+ assert.equal(result.status,"uncertain");
+ assert.deepEqual(uncertain.cancel("uncertain-cancel"),{cancelled:false,reason:"job_terminal"});
+ assert.equal(uncertain.getJob("uncertain-cancel").status,"uncertain");
+ assert.equal(handlerCalls,1);
+});
