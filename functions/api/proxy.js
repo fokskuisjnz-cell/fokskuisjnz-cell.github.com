@@ -7,23 +7,19 @@ function isBlockedHost(hostname) {
   // IPv4 literals, including loopback, link-local, private, multicast and reserved ranges.
   const parts = host.split(".");
   if (parts.length === 4 && parts.every((part) => /^\d{1,3}$/.test(part) && Number(part) <= 255)) {
-    const [a, b] = parts.map(Number);
+    const [a, b, c] = parts.map(Number);
     return a === 0 || a === 10 || a === 127 || a >= 224 ||
       (a === 100 && b >= 64 && b <= 127) ||
       (a === 169 && b === 254) ||
       (a === 172 && b >= 16 && b <= 31) ||
-      (a === 192 && (b === 0 || b === 168)) ||
-      (a === 198 && (b === 18 || b === 19));
+      (a === 192 && (b === 0 || b === 168 || (b === 88 && c === 99))) ||
+      (a === 198 && (b === 18 || b === 19 || (b === 51 && c === 100))) ||
+      (a === 203 && b === 0 && c === 113);
   }
 
-  // IPv6 loopback/unspecified, link-local, unique-local, multicast and IPv4-mapped.
-  if (host.includes(":")) {
-    const normalized = host.replace(/^0+/, "");
-    if (normalized === "::" || normalized === "::1" || normalized.startsWith("fe8") ||
-        normalized.startsWith("fe9") || normalized.startsWith("fea") || normalized.startsWith("feb") ||
-        normalized.startsWith("fc") || normalized.startsWith("fd") || normalized.startsWith("ff") ||
-        normalized.startsWith("::ffff:")) return true;
-  }
+  // IPv6 literals are rejected entirely: this avoids alternate encodings of
+  // loopback, link-local, unique-local and IPv4-mapped private addresses.
+  if (host.includes(":")) return true;
   return false;
 }
 
