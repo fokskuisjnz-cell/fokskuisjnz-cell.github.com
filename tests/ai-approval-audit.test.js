@@ -13,7 +13,7 @@ const binding = (overrides={}) => ({
   resourceType:"document",resourceId:"doc-7",taskId:"job-approval:step-1",...overrides,
 });
 function approvalFixture({clock=()=>1000,authorizeApproval,storage=createMockApprovalStorage(),auditLog}={}) {
-  const engine=createApprovalEngine({storage,clock,auditLog,
+  const engine=createApprovalEngine({mode:"test",storage,clock,auditLog,
     resolveActor:async proof=>proof==="approver-session"?{id:"approver-1",active:true}:{id:"actor-user",active:true},
     authorizeApproval:authorizeApproval|| (async({approverId,approval})=>approverId==="approver-1"&&approval.actorId==="actor-user")});
   return {engine,storage};
@@ -39,7 +39,7 @@ test("approval rejects unauthorized approvers and resolver failures",async()=>{
   const {engine}=approvalFixture({authorizeApproval:async()=>false});
   const item=await engine.requestApproval(binding());
   await assert.rejects(()=>engine.approve(item.approvalId,"approver-session"),/approval_forbidden/);
-  const broken=createApprovalEngine({storage:createMockApprovalStorage(),resolveActor:async()=>{throw Error("offline");},authorizeApproval:async()=>true});
+  const broken=createApprovalEngine({mode:"test",storage:createMockApprovalStorage(),resolveActor:async()=>{throw Error("offline");},authorizeApproval:async()=>true});
   await assert.rejects(()=>broken.approve("approval-1","bad"),/unauthorized/);
 });
 test("approval expiry is enforced at approval and consumption",async()=>{
@@ -84,7 +84,7 @@ test("audit log is append-only, hash chained, tamper evident and redacts credent
 });
 test("approval required pauses Run Manager and resumes only with approved bound proof",async()=>{
   const audit=createAuditLog({storage:createMockAuditStorage()});
-  const approvals=createApprovalEngine({storage:createMockApprovalStorage(),auditLog:audit,
+  const approvals=createApprovalEngine({mode:"test",storage:createMockApprovalStorage(),auditLog:audit,
     resolveActor:async proof=>proof==="approver-session"?{id:"approver-1",active:true}:{id:"actor-user",active:true},
     authorizeApproval:async({approverId,approval})=>approverId==="approver-1"&&approval.actorId==="actor-user"});
   const registry=createToolRegistry();
@@ -97,7 +97,7 @@ test("approval required pauses Run Manager and resumes only with approved bound 
     auditLog:audit,
     policies:[{action:"write",resourceType:"document",permission:"doc.write",riskLevel:"high",approvalRequired:true}],
   });
-  const executor=createExecutor({toolRegistry:registry,permissionEngine:permission,approvalEngine:approvals,auditLog:audit,
+  const executor=createExecutor({mode:"test",toolRegistry:registry,permissionEngine:permission,approvalEngine:approvals,auditLog:audit,
     handlers:new Map([["mock.write",async()=>{handlerCalls++;return {written:true};}]]),
     resolveAuthorization:async({input})=>({action:"write",resource:{type:"document",id:input.resourceId}})});
   const manager=createRunManager({storage:createMockRunStorage(),executor,workerId:"mock-worker",
@@ -137,7 +137,7 @@ test("audit failure prevents handler side effects",async()=>{
   const permission=createPermissionEngine({resolveActor:async()=>({id:"actor-user",active:true,permissions:["doc.write"]}),
     resolveResource:async({resource})=>({exists:true,allowed:true,resource,ownerId:"actor-user"}),
     auditLog,policies:[{action:"write",resourceType:"document",permission:"doc.write",riskLevel:"low"}]});
-  const executor=createExecutor({toolRegistry:registry,permissionEngine:permission,auditLog,
+  const executor=createExecutor({mode:"test",toolRegistry:registry,permissionEngine:permission,auditLog,
     handlers:new Map([["mock.write",async()=>{calls++;}]]),
     resolveAuthorization:async()=>({action:"write",resource:{type:"document",id:"doc-7"}})});
   const result=await executor.execute(createPlan({planId:"audit-fail",goal:"test",steps:[{id:"step-1",tool:"mock.write",input:{resourceId:"doc-7"}}]}),{identityProof:"ephemeral-session"});
