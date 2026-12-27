@@ -2,7 +2,7 @@
 --[[
     NEXUS V7 — Delta Mobile Bootstrapper & C2 Client
     - รองรับ Delta Executor (Android / iOS / PC)
-    - ดึงสคริปต์หลักผ่าน Anti-Leak Header (request) พร้อม fallback เป็น game:HttpGet
+    - ดึงสคริปต์หลักผ่าน Anti-Leak Header (request); HttpGet-only runtimes cannot authenticate safely
     - ส่งสถานะบอทเข้า /api/telemetry และรอรับคำสั่งจากหน้าเว็บผ่าน /api/cmd/[botId]
     - ซิงก์การตั้งค่า Cloud Config อัตโนมัติผ่าน /api/config/[userId]
 ]]
@@ -139,9 +139,8 @@ local function handleCommand(cmd)
         loadMainScript(payload ~= "" and payload or NEXUS.SCRIPT_ID)
     elseif act == "kill" then
         LP:Kick("[NEXUS C2] Remote Kill Switch Triggered")
-    elseif act == "exec" and payload ~= "" then
-        local fn, err = loadstring(payload)
-        if fn then task.spawn(fn) else warn("[NEXUS Exec Err]", err) end
+    elseif act == "exec" then
+        warn("[NEXUS] Rejected unsupported remote exec command.")
     end
 end
 
