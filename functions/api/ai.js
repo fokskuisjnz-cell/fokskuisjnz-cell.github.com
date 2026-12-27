@@ -41,7 +41,7 @@ function publicStatus(env) {
 
 async function callGemini(env, prompt, sysPrompt) {
   const keys = geminiSlots(env);
-  const model = env.GEMINI_MODEL || "gemini-2.5-flash";
+  const model = env.GEMINI_MODEL || "gemini-3.8-flash";
   let lastStatus = 0;
 
   for (const entry of keys) {
