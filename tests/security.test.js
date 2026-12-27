@@ -261,3 +261,41 @@ test("config write handler requires scoped authorization and bounds payload", as
   const denied = await configPost({ ...context, data: { authRole: "bot" } });
   assert.equal(denied.status, 403);
 });
+
+
+test("Gemini key pool falls back to OpenAI when all configured Gemini keys fail", async () => {
+  const originalFetch = globalThis.fetch;
+  const urls = [];
+  globalThis.fetch = async (url) => {
+    urls.push(String(url));
+    if (String(url).includes("generativelanguage.googleapis.com")) {
+      return new Response(JSON.stringify({ error: { message: "unavailable" } }), { status: 503 });
+    }
+    return new Response(JSON.stringify({ choices: [{ message: { content: "fallback answer" } }] }), { status: 200 });
+  };
+  try {
+    const response = await aiPost({
+      request: new Request("https://nexus.example/api/ai", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prompt: "อธิบายการตรวจสอบ input ของ RemoteEvent" }),
+      }),
+      env: { GEMINI_API_KEY_5: "test-key-five", OPENAI_API_KEY: "test-openai-key" },
+      data: { authRole: "admin" },
+    });
+    const data = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(data.provider, "openai");
+    assert.equal(data.answer, "fallback answer");
+    assert.equal(urls.length, 2);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("Delta loader no longer falls back to query-string authentication", async () => {
+  const loader = await readFile(new URL("../delta-scripts/nexus-loader.lua", import.meta.url), "utf8");
+  assert.equal(loader.includes("game:HttpGet("), false);
+  assert.equal(loader.includes("?key="), false);
+  assert.equal(loader.includes("NEXUS_CONFIG_KEY"), true);
+  assert.equal(loader.includes("X-Nexus-Key"), true);
+});
