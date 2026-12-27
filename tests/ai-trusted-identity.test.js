@@ -29,7 +29,7 @@ const setup = ({ sessions = [session()], actorRecords = actors, resources = [
   const actorResolver = createTrustedActorResolver({ identityProvider, clock });
   const resourceResolver = createMockResourceResolver({ resources });
   const engine = createPermissionEngine({
-    mode: "execution", resolveResource: resourceResolver,
+    mode: "test", resolveActor: async () => null, resolveResource: resourceResolver,
     policies: [
       { action: "read", resourceType: "script", permission: "script.read", riskLevel: "low" },
       { action: "write", resourceType: "script", permission: "script.write", riskLevel: "medium" },
@@ -85,7 +85,7 @@ test("resource owner mismatch is denied even if a resolver claims allowed", asyn
     resources: [{ tenantId: "tenant-a", type: "script", id: "script-a", ownerId: "actor-b" }],
   });
   const guarded = createPermissionEngine({
-    mode: "execution", resolveResource: hostileResolver,
+    mode: "test", resolveActor: async () => null, resolveResource: hostileResolver,
     policies: [{ action: "read", resourceType: "script", permission: "script.read", riskLevel: "low" }],
   });
   assert.equal((await authorize(guarded, actor)).reason, "resource_forbidden");
