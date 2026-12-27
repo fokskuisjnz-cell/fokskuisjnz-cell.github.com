@@ -62,13 +62,16 @@ export async function onRequest(context) {
   if (!webPin) return deny(request, 503, "Server not configured: set NEXUS_PIN", { auth_configured: false });
 
   const deltaKey = env.DELTA_KEY;
+  const deltaConfigKey = env.DELTA_CONFIG_KEY;
   // Credentials in query strings leak into browser history, logs and referrers.
   const reqPin = request.headers.get("X-Nexus-Pin") || "";
   const reqKey = request.headers.get("X-Nexus-Key") || "";
   const isAdmin = await safeEqual(reqPin, webPin);
   const isBot = Boolean(deltaKey) && await safeEqual(reqKey, deltaKey);
+  const isConfigWriter = Boolean(deltaConfigKey) && await safeEqual(reqKey, deltaConfigKey);
+  const isConfigWriteRoute = request.method === "POST" && path.startsWith("/api/config/");
 
-  if (!(isBot && isBotRoute(request.method, path))) {
+  if (!((isBot && isBotRoute(request.method, path)) || (isConfigWriter && isConfigWriteRoute))) {
     if (await isBlocked(env, request)) return deny(request, 429, "ใส่รหัสผิดบ่อยเกินไป รอ 15 นาทีแล้วลองใหม่");
   }
   if ((reqPin || reqKey) && !isAdmin && !isBot) await recordFailure(env, request);
@@ -90,7 +93,9 @@ export async function onRequest(context) {
     context.data.authRole = "admin";
   } else if (isBot && isBotRoute(request.method, path)) {
     context.data.authRole = "bot";
-  } else if (isBot) {
+  } else if (isConfigWriter && isConfigWriteRoute) {
+    context.data.authRole = "config-writer";
+  } else if (isBot || isConfigWriter) {
     return deny(request, 403, "Forbidden: DELTA_KEY is not allowed on this endpoint");
   } else {
     return deny(request, 401, "Unauthorized");
