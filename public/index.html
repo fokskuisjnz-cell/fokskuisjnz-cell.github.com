@@ -822,7 +822,7 @@ if res and res.StatusCode == 200 then loadstring(res.Body)() end`;
 
     // Init on page load
     window.addEventListener("DOMContentLoaded", () => {
-      // Credentials are never restored from localStorage.
+      // Credentials are never restored automatically.
       checkHealth();
       loadScriptList();
       buildLoaderCode();
