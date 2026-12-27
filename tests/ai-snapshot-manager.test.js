@@ -91,6 +91,15 @@ test("concurrent rollbacks use optimistic locking and only one can commit",async
  assert.equal(results.filter(x=>x.status==="rejected").length,1);
  assert.equal(f.storage.getCurrent(resource).version,3);
 });
+test("Mock Audit Readiness Failure prevents snapshot writes",async()=>{
+ const storage=createMockSnapshotStorage();
+ storage.seedResource({resourceType:"script",resourceId:"script-1",ownerId:"actor-1",version:1,content:{code:"baseline"}});
+ const corruptAudit=createMockSnapshotAuditAdapter({storage:{kind:"mock",append(){},list(){return [{sequence:9,previousHash:"BROKEN",hash:"bad"}];}}});
+ const manager=createSnapshotManager({mode:"test",storage,auditLog:corruptAudit,
+  resolveActor:async()=>({id:"actor-1",active:true}),authorizeSnapshot:async()=>true,verifyApproval:async()=>true});
+ await assert.rejects(()=>manager.createSnapshot({identityProof:"session",resource,expectedVersion:1}),/mock_snapshot_audit_integrity_failure/);
+ assert.equal(storage.listSnapshots(resource).length,0);
+});
 test("Audit Append Failure prevents both snapshot and rollback writes",async()=>{
  const f=fixture({failAudit:true});
  await assert.rejects(()=>f.manager.createSnapshot({identityProof:"session",resource,expectedVersion:1}),/audit_write_failed/);
