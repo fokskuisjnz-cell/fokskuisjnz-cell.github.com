@@ -44,14 +44,33 @@ export async function onRequestPost(context) {
   const { params, request, env } = context;
   const userId = cleanUser(params.userId);
 
+  if (!["admin", "config-writer"].includes(context.data?.authRole)) {
+    return Response.json({ ok: false, error: "Config write requires admin or DELTA_CONFIG_KEY" }, { status: 403 });
+  }
+
+  let rawBody;
+  try {
+    rawBody = await request.text();
+  } catch {
+    return Response.json({ error: "Invalid request body" }, { status: 400 });
+  }
+  if (rawBody.length > 16_384) {
+    return Response.json({ error: "Config payload too large (max 16 KB)" }, { status: 413 });
+  }
+
   let body;
   try {
-    body = await request.json();
+    body = JSON.parse(rawBody);
   } catch {
     return Response.json({ error: "Invalid JSON" }, { status: 400 });
   }
 
-  const configObj = body.config && typeof body.config === "object" ? body.config : body;
+  const configObj = body?.config && typeof body.config === "object" && !Array.isArray(body.config)
+    ? body.config
+    : body;
+  if (!configObj || typeof configObj !== "object" || Array.isArray(configObj)) {
+    return Response.json({ error: "Config must be a JSON object" }, { status: 400 });
+  }
   const jsonStr = JSON.stringify(configObj);
   const now = Date.now();
 
