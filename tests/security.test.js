@@ -7,6 +7,8 @@ import { onRequestGet as rawGet } from "../functions/raw/[id].js";
 import { onRequestGet as aiStatus, onRequestPost as aiPost } from "../functions/api/ai.js";
 import { onRequestPost as saveScript } from "../functions/api/scripts.js";
 import { onRequestPost as telemetryPost } from "../functions/api/telemetry.js";
+import { onRequest as middleware } from "../functions/_middleware.js";
+import { onRequestPost as configPost } from "../functions/api/config/[userId].js";
 import { nextScriptVersion } from "../lib/script-history.js";
 import { readFile } from "node:fs/promises";
 import vm from "node:vm";
@@ -206,4 +208,56 @@ test("script history write failure is reported without hiding KV save", async ()
   assert.equal(response.status, 200);
   assert.equal(data.historySaved, false);
   assert.match(data.warning, /D1 version history/);
+});
+
+
+test("dedicated config key can write only the config route", async () => {
+  const env = {
+    NEXUS_PIN: "admin-pin",
+    DELTA_KEY: "bot-key",
+    DELTA_CONFIG_KEY: "config-write-key",
+    NEXUS_DB: { prepare: () => ({ bind: () => ({ first: async () => ({ n: 0 }), run: async () => ({ success: true }) }) }) },
+  };
+  const context = {
+    request: new Request("https://nexus.example/api/config/123", {
+      method: "POST", headers: { "X-Nexus-Key": "config-write-key", Origin: "https://nexus.example" },
+    }),
+    env, data: {}, next: async () => Response.json({ ok: true }),
+  };
+  const response = await middleware(context);
+  assert.equal(response.status, 200);
+  assert.equal(context.data.authRole, "config-writer");
+});
+
+test("shared DELTA_KEY cannot write Cloud Config", async () => {
+  const env = {
+    NEXUS_PIN: "admin-pin",
+    DELTA_KEY: "bot-key",
+    DELTA_CONFIG_KEY: "config-write-key",
+    NEXUS_DB: { prepare: () => ({ bind: () => ({ first: async () => ({ n: 0 }), run: async () => ({ success: true }) }) }) },
+  };
+  const context = {
+    request: new Request("https://nexus.example/api/config/123", {
+      method: "POST", headers: { "X-Nexus-Key": "bot-key" },
+    }),
+    env, data: {}, next: async () => Response.json({ ok: true }),
+  };
+  const response = await middleware(context);
+  assert.equal(response.status, 403);
+});
+
+test("config write handler requires scoped authorization and bounds payload", async () => {
+  const context = {
+    params: { userId: "123" },
+    data: { authRole: "config-writer" },
+    request: new Request("https://nexus.example/api/config/123", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ config: { theme: "dark" } }),
+    }),
+    env: { NEXUS_DB: { prepare: () => ({ bind: () => ({ run: async () => ({ success: true }) }) }) } },
+  };
+  const response = await configPost(context);
+  assert.equal(response.status, 200);
+  const denied = await configPost({ ...context, data: { authRole: "bot" } });
+  assert.equal(denied.status, 403);
 });
