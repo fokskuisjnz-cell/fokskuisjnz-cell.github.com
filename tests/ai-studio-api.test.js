@@ -22,7 +22,7 @@ test("admin receives real adapter readiness and execution remains disabled", asy
   const response = await onRequestGet(context({ role: "admin" }));
   const body = await response.json();
   assert.equal(response.status, 200);
-  assert.equal(body.execution.execution, false);
+  assert.equal(body.execution.enabled, false);
   assert.equal(body.capabilities.chat, true);
   assert.equal(body.capabilities.planPreview, true);
   assert.equal(body.capabilities.lifecycleActions, false);
