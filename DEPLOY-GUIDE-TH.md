@@ -45,7 +45,7 @@ wrangler pages deploy public --project-name nexus-v7-studio
    - `NEXUS_PIN` = รหัสผ่านเข้าหน้าเว็บของคุณ (เช่น `123456`)
    - `DELTA_KEY` = คีย์ลับสำหรับ Delta ดึงสคริปต์ (เช่น `mysecret99`)
    - `RAW_KEY` = (แนะนำ) คีย์แยกสำหรับอ่านสคริปต์ `/raw/*` ถ้าไม่ตั้งจะใช้ `DELTA_KEY` แทน
-   - `DELTA_CONFIG_KEY` = (แนะนำเมื่อให้ Delta บันทึก Cloud Config) คีย์แยกที่อนุญาตเฉพาะ `POST /api/config/*`; ห้ามใช้ค่าเดียวกับ `DELTA_KEY`
+   - `DELTA_CONFIG_KEY_<ROBLOX_USER_ID>` = (แนะนำเมื่อให้ Delta บันทึก Cloud Config) คีย์แยกต่อผู้ใช้ เช่น `DELTA_CONFIG_KEY_12345678`; อนุญาตเฉพาะ `POST /api/config/12345678` และห้ามใช้ค่าเดียวกับ `DELTA_KEY`
    - `GEMINI_API_KEY_1` ถึง `GEMINI_API_KEY_5` = Gemini Key Pool สูงสุด 5 คีย์ (ตั้งเฉพาะช่องที่มีคีย์จริง)
    - `OPENAI_API_KEY` = (ไม่บังคับ) ใช้เป็น Provider สำรอง
    - `GEMINI_API_KEY` = รองรับแบบเดิมเมื่อไม่ได้ตั้ง numbered keys
@@ -57,7 +57,7 @@ wrangler pages deploy public --project-name nexus-v7-studio
 - **ต้องตั้ง `NEXUS_PIN`** ไม่เช่นนั้น `/api/*` จะตอบ 503 ทั้งหมด
 - **แยก `RAW_KEY` กับ `DELTA_KEY`:** `RAW_KEY` อยู่ในคำสั่ง `loadstring` ใช้อ่านสคริปต์ ส่วน `DELTA_KEY` ใช้กับบอท ถ้าแยกแล้ว ให้ใส่ `RAW_KEY` ในช่องบนหน้าเว็บและใน `nexus-loader.lua` ด้วย
 - `DELTA_KEY` ใช้ได้เฉพาะ `GET /api/cmd/*`, `POST /api/telemetry`, `GET /api/config/*`; ไม่สามารถเขียน Cloud Config ได้
-- `DELTA_CONFIG_KEY` เป็นคีย์แยกที่ใช้ได้เฉพาะ `POST /api/config/*`; ตั้งค่าใน Cloudflare Secrets และส่งให้ Loader ผ่าน `getgenv().NEXUS_CONFIG_KEY` ขณะรัน ห้าม commit หรือเผยแพร่ค่านี้
+- `DELTA_CONFIG_KEY_<ROBLOX_USER_ID>` เป็นคีย์แยกต่อผู้ใช้ที่ใช้ได้เฉพาะ `POST /api/config/*`; ตั้งค่า Secret ใน Cloudflare และส่งคีย์ของผู้ใช้นั้นให้ Loader ผ่าน `getgenv().NEXUS_CONFIG_KEY` ขณะรัน ห้าม commit หรือเผยแพร่ค่านี้
 - Loader ใช้ `request()` ส่งคีย์ผ่าน Header เท่านั้น ไม่มี fallback ที่ใส่คีย์ใน URL; หากไม่มี `request()` จะปฏิเสธการเชื่อมต่อ
 - คำสั่ง `exec` ถูกปิดที่ API แล้ว ไม่มีการรองรับ Remote Code Execution
 - AI Key Pool แสดงเฉพาะสถานะคีย์ ไม่แสดงค่าคีย์; การตั้งค่า/เปลี่ยน Secrets ต้องทำใน Cloudflare Dashboard โดยเจ้าของบัญชี
