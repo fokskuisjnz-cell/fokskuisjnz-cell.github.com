@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createRunManager, createMockRunStorage } from "../lib/ai-core/run-manager.js";
 
 const proposal = () => ({ goal: "mock task", steps: [{ id: "step-1", tool: "mock.read", input: { value: "x" } }] });
-function fixture({ executor, allow = true, clock = () => 1000, workerId = "worker-a", storage = createMockRunStorage(), retrySafetyResolver } = {}) {
+function fixture({ executor, allow = true, clock = () => 1000, workerId = "worker-a", storage = createMockRunStorage(), retrySafetyResolver, authorizeTransition } = {}) {
   let authorized = allow;
   const calls = [];
   const runExecutor = executor || {
@@ -131,4 +131,80 @@ test("cancel cannot race an active lease and a cancelled job cannot later start"
   assert.equal((await f.manager.cancel("job-a", "session-a")).status, "cancelled");
   assert.equal((await f.manager.start("job-a", "session-a")).status, "cancelled");
   assert.equal(f.calls.filter((c) => c.kind === "execute").length, 0);
+});
+
+
+test("resume re-reads the latest job after authorization and cannot revive a cancelled job", async () => {
+  let releaseResumeAuth;
+  let enteredResumeAuth;
+  const entered = new Promise((resolve) => { enteredResumeAuth = resolve; });
+  const blocked = new Promise((resolve) => { releaseResumeAuth = resolve; });
+  const f = fixture({ authorizeTransition: async ({ actorId, action, job }) => {
+    if (action === "job.resume") { enteredResumeAuth(); await blocked; }
+    return actorId === "actor-a" && (!job || job.actorId === actorId);
+  } });
+  await create(f.manager);
+  assert.equal((await f.manager.pause("job-a", "session-a")).status, "paused");
+  const resuming = f.manager.resume("job-a", "session-a", { token: "approval" });
+  await entered;
+  assert.equal((await f.manager.cancel("job-a", "session-a")).status, "cancelled");
+  releaseResumeAuth();
+  assert.equal((await resuming).status, "cancelled");
+  assert.equal((await f.manager.status("job-a", "session-a")).status, "cancelled");
+  assert.equal(f.calls.filter((call) => call.kind === "resume" || call.kind === "execute").length, 0);
+});
+
+test("lease generation increases after release and fenced writes reject an old token", async () => {
+  const storage = createMockRunStorage();
+  const f = fixture({ storage });
+  await create(f.manager);
+  const first = storage.acquireLease("job-a", "worker-a", 1000, 100);
+  assert.equal(first.token, 1);
+  storage.releaseLease("job-a", "worker-a", first.token);
+  const second = storage.acquireLease("job-a", "worker-b", 1000, 100);
+  assert.equal(second.token, 2);
+  const record = storage.get("job-a");
+  record.status = "failed";
+  record.leaseToken = first.token;
+  record.fencingToken = first.token;
+  assert.throws(() => storage.saveFenced(record, "worker-a", first.token, 1000), /stale_lease/);
+});
+
+test("expired lease fences a still-running handler and stale worker result cannot overwrite recovery", async () => {
+  let now = 1000;
+  let finishHandler;
+  const handlerWait = new Promise((resolve) => { finishHandler = resolve; });
+  const executor = {
+    async execute(plan) {
+      await handlerWait;
+      return { jobId: plan.planId, status: "completed", value: "late-worker-result" };
+    },
+    async resume() { throw Error("unused"); }, cancel() {}, getJob() { return null; },
+  };
+  const f = fixture({ executor, clock: () => now, workerId: "old-worker" });
+  await create(f.manager);
+  const oldExecution = f.manager.start("job-a", "session-a");
+  await new Promise((resolve) => setImmediate(resolve));
+  now = 1201;
+  const newerWorker = fixture({ storage: f.storage, clock: () => now, workerId: "new-worker" });
+  const recovered = await newerWorker.manager.recover("job-a", "session-a");
+  assert.equal(recovered.status, "failed");
+  assert.equal(recovered.error, "recovery_uncertain_execution");
+  assert.equal(recovered.fencingToken, 2);
+  finishHandler();
+  assert.equal((await oldExecution).status, "failed");
+  const finalRecord = f.storage.get("job-a");
+  assert.equal(finalRecord.status, "failed");
+  assert.equal(finalRecord.error, "recovery_uncertain_execution");
+  assert.equal(finalRecord.fencingToken, 2);
+});
+
+test("persistent job records and public status never contain raw identity credentials", async () => {
+  const f = fixture();
+  await create(f.manager);
+  const stored = f.storage.get("job-a");
+  assert.equal(Object.hasOwn(stored, "identityProof"), false);
+  const visible = await f.manager.status("job-a", "session-a");
+  assert.equal(Object.hasOwn(visible, "identityProof"), false);
+  assert.equal(JSON.stringify(visible).includes("session-a"), false);
 });
