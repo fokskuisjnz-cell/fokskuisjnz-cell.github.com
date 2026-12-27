@@ -115,3 +115,40 @@ test("exposes no executor or tool invocation interface", async () => {
   assert.equal("execute" in engine, false);
   assert.equal("runTool" in engine, false);
 });
+
+test("denies owner mismatch even when resource resolver says allowed", async () => {
+  const engine = makeEngine({ resolveResource: async ({ resource }) => ({ exists: true, allowed: true, resource, ownerId: "someone-else" }) });
+  const result = await engine.authorize(request());
+  assert.equal(result.decision, "deny");
+  assert.equal(result.reason, "resource_forbidden");
+});
+test("allows a non-owner only with an explicitly configured actor-bound share grant", async () => {
+  const engine = makeEngine({
+    policies: [{ action: "read", resourceType: "script", permission: "script.read", riskLevel: "low", resourceAccess: ["owner", "shared"] }],
+    resolveResource: async ({ actorId, action, resource }) => ({
+      exists: true, allowed: true, ownerId: "owner-1", resource,
+      access: { mode: "shared", actorId, action, resourceType: resource.type, resourceId: resource.id },
+    }),
+  });
+  assert.equal((await engine.authorize(request())).decision, "allow");
+});
+test("allows scope access only when the policy explicitly lists the granted scope", async () => {
+  const engine = makeEngine({
+    policies: [{ action: "read", resourceType: "script", permission: "script.read", riskLevel: "low", resourceAccess: ["scope"], allowedScopes: ["team:docs"] }],
+    resolveResource: async ({ actorId, action, resource }) => ({
+      exists: true, allowed: true, ownerId: "owner-1", resource,
+      access: { mode: "scope", actorId, action, resourceType: resource.type, resourceId: resource.id, scope: "team:docs" },
+    }),
+  });
+  assert.equal((await engine.authorize(request())).decision, "allow");
+});
+test("rejects shared or scope grants bound to another actor or resource", async () => {
+  const engine = makeEngine({
+    policies: [{ action: "read", resourceType: "script", permission: "script.read", riskLevel: "low", resourceAccess: ["shared", "scope"], allowedScopes: ["team:docs"] }],
+    resolveResource: async ({ actorId, action, resource }) => ({
+      exists: true, allowed: true, ownerId: "owner-1", resource,
+      access: { mode: "shared", actorId: "attacker", action, resourceType: resource.type, resourceId: resource.id },
+    }),
+  });
+  assert.equal((await engine.authorize(request())).reason, "resource_forbidden");
+});
