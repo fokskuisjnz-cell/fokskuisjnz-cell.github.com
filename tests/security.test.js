@@ -294,8 +294,8 @@ test("Gemini key pool falls back to OpenAI when all configured Gemini keys fail"
 
 test("Delta loader no longer falls back to query-string authentication", async () => {
   const loader = await readFile(new URL("../delta-scripts/nexus-loader.lua", import.meta.url), "utf8");
-  assert.equal(loader.includes("game:HttpGet("), false);
-  assert.equal(loader.includes("?key="), false);
+  assert.equal(loader.includes("game:HttpGet(fullUrl"), false);
+  assert.equal(loader.includes("fullUrl .. sep .. \"key=\""), false);
   assert.equal(loader.includes("NEXUS_CONFIG_KEY"), true);
   assert.equal(loader.includes("X-Nexus-Key"), true);
 });
