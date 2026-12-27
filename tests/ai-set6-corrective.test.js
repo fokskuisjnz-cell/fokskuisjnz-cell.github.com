@@ -12,7 +12,7 @@ function fixture({append,authorizeApproval}={}) {
   const auditLog={append:append||(async()=>{})};
   const engine=createApprovalEngine({storage,auditLog,clock:()=>1000,
     resolveActor:async()=>({id:"approver-1",active:true}),
-    authorizeApproval:authorizeApproval||async()=>true});
+    authorizeApproval:authorizeApproval||(async()=>true)});
   return {storage,engine,auditLog};
 }
 
