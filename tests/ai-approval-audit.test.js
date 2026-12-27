@@ -100,7 +100,7 @@ test("approval required pauses Run Manager and resumes only with approved bound 
   const executor=createExecutor({mode:"test",toolRegistry:registry,permissionEngine:permission,approvalEngine:approvals,auditLog:audit,
     handlers:new Map([["mock.write",async()=>{handlerCalls++;return {written:true};}]]),
     resolveAuthorization:async({input})=>({action:"write",resource:{type:"document",id:input.resourceId}})});
-  const manager=createRunManager({storage:createMockRunStorage(),executor,workerId:"mock-worker",
+  const manager=createRunManager({mode:"test",storage:createMockRunStorage(),executor,workerId:"mock-worker",
     resolveActor:async proof=>({id:proof==="user-session"?"actor-user":"other-actor",active:true}),
     authorizeTransition:async({actorId,job})=>!job||job.actorId===actorId,auditLog:audit});
   await manager.create({jobId:"job-approval",idempotencyKey:"idem-1",identityProof:"user-session",
@@ -119,7 +119,7 @@ test("approval required pauses Run Manager and resumes only with approved bound 
   assert.equal(completed.status,"completed");
   assert.equal(handlerCalls,1);
   const eventTypes=audit.list().map(e=>e.type);
-  assert.ok(eventTypes.includes("job.created"));
+  assert.ok(eventTypes.includes("job.create.requested"));
   assert.ok(eventTypes.includes("job.started"));
   assert.ok(eventTypes.includes("permission.decision"));
   assert.ok(eventTypes.includes("approval.requested"));
