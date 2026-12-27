@@ -26,8 +26,8 @@ const resolveActor = async (proof) => {
   return resolver.resolve(new Request("https://nexus.invalid", { headers:{ Cookie:"__Host-nexus_session="+token } }));
 };
 const proposal = () => ({ goal:"durable integration", steps:[{ id:"step-1", tool:"mock.read", input:{ value:"x" } }] });
-function fixture({ state, executor, workerId="worker-a", allow=true, retrySafetyResolver=async()=>false, clock=()=>now }={}) {
-  const storage = createMockD1RunStorage({ state, clock });
+function fixture({ state, executor, workerId="worker-a", allow=true, retrySafetyResolver=async()=>false, clock=()=>now, beforeCommit }={}) {
+  const storage = createMockD1RunStorage({ state, clock, beforeCommit });
   const runExecutor = executor || {
     async execute(plan) { return { jobId:plan.planId, status:"completed", completedSteps:["step-1"], results:{"step-1":{ok:true}} }; },
     async resume(jobId) { return { jobId, status:"completed", completedSteps:["step-1"], results:{"step-1":{ok:true}} }; },
@@ -67,6 +67,8 @@ test("Async SaveFenced persists executor result and step state", async () => {
   const stored=f.state.jobs.get("job-durable");
   assert.equal(stored.result.status,"completed");
   assert.equal(stored.version,3);
+  assert.equal(f.state.steps.get("job-durable")[0].status,"completed");
+  assert.equal(f.state.events.length,3);
 });
 
 test("Async List and Recovery use tenant-scoped durable storage", async () => {
@@ -160,13 +162,13 @@ test("Optimistic Lock Conflict rejects stale version writes", async () => {
     fencingToken:lease.fencing_token,expectedVersion:job.version,patch:{status:"failed"},now}),/stale_fencing/);
 });
 
-test("Transaction failure is propagated and does not fabricate a created job", async () => {
-  const f=fixture();
-  const broken={...f.storage,create:async()=>{throw new Error("d1_batch_failed");}};
-  const manager=createRunManager({mode:"test",storage:broken,executor:f.executor,workerId:"worker-b",
-    resolveActor,authorizeTransition:async()=>true,clock:()=>now});
-  await assert.rejects(()=>create(manager),/d1_batch_failed/);
+test("Transaction failure rolls back job, steps, idempotency and event state", async () => {
+  const f=fixture({beforeCommit:async({operation})=>{if(operation==="create")throw new Error("d1_batch_failed");}});
+  await assert.rejects(()=>create(f.manager),/d1_batch_failed/);
   assert.equal(f.state.jobs.has("job-durable"),false);
+  assert.equal(f.state.keys.size,0);
+  assert.equal(f.state.steps.size,0);
+  assert.equal(f.state.events.length,0);
 });
 
 test("Duplicate Job and Idempotency return one durable record", async () => {
