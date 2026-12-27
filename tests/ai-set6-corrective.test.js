@@ -211,7 +211,7 @@ test("uncertain is terminal and cannot be retried or executed again by Run Manag
   let calls=0;
   const executor={async execute(plan){calls++;return {jobId:plan.planId,status:"uncertain",error:"side_effect_succeeded_audit_failed"};},
     async resume(){throw Error("uncertain job must not resume");},cancel(){return {cancelled:false};},getJob(){return null;}};
-  const manager=createRunManager({storage:createMockRunStorage(),executor,workerId:"uncertain-worker",
+  const manager=createRunManager({mode:"test",storage:createMockRunStorage(),executor,workerId:"uncertain-worker",
     resolveActor:async()=>({id:"actor-1",active:true}),authorizeTransition:async()=>true,retrySafetyResolver:async()=>true});
   await manager.create({jobId:"uncertain-job",idempotencyKey:"uncertain-key",identityProof:"proof",
     plan:{goal:"uncertain side effect",steps:[{id:"step-1",tool:"mock.write",input:{}}]}});
@@ -221,4 +221,40 @@ test("uncertain is terminal and cannot be retried or executed again by Run Manag
   await assert.rejects(()=>manager.resume("uncertain-job","proof"),/job_not_paused/);
   assert.equal((await manager.start("uncertain-job","proof")).status,"uncertain");
   assert.equal(calls,1);
+});
+
+
+test("Run Manager Execution Mode rejects missing and untrusted Audit Adapters",()=>{
+ const base={storage:createMockRunStorage(),executor:{execute:async()=>({status:"completed"}),resume:async()=>({status:"completed"}),cancel(){},getJob(){return null;}},workerId:"run-worker",resolveActor:async()=>({id:"actor-1",active:true}),authorizeTransition:async()=>true};
+ assert.throws(()=>createRunManager(base),/Trusted Audit Adapter/);
+ assert.throws(()=>createRunManager({...base,auditLog:{append:async()=>{}}}),/Trusted Audit Adapter/);
+});
+
+test("Run Manager fails closed on Audit readiness and append failures before create or start",async()=>{
+ const f=trustedAuditFixture();
+ const storage=createMockRunStorage();let executions=0;
+ const executor={async execute(){executions++;return {status:"completed"};},async resume(){return {status:"completed"};},cancel(){},getJob(){return null;}};
+ const manager=createRunManager({storage,executor,workerId:"run-worker",auditLog:f.audit,
+  resolveActor:async()=>({id:"actor-1",active:true}),authorizeTransition:async()=>true});
+ f.setReady(false);
+ await assert.rejects(()=>manager.create({jobId:"run-create-ready",idempotencyKey:"key-ready",plan:{goal:"run",steps:[{id:"s1",tool:"mock.read",input:{}}]},identityProof:"proof"}),/trusted_audit_unavailable/);
+ assert.equal(storage.get("run-create-ready"),null);
+ f.setReady(true);f.setFailAppend(true);
+ await assert.rejects(()=>manager.create({jobId:"run-create-append",idempotencyKey:"key-append",plan:{goal:"run",steps:[{id:"s1",tool:"mock.read",input:{}}]},identityProof:"proof"}),/run_audit_append_failed/);
+ assert.equal(storage.get("run-create-append"),null);
+ f.setFailAppend(false);
+ await manager.create({jobId:"run-start-audit",idempotencyKey:"key-start",plan:{goal:"run",steps:[{id:"s1",tool:"mock.read",input:{}}]},identityProof:"proof"});
+ f.setFailAppend(true);
+ await assert.rejects(()=>manager.start("run-start-audit","proof"),/run_audit_append_failed/);
+ assert.equal(storage.get("run-start-audit").status,"queued");
+ assert.equal(executions,0);
+});
+
+test("Run Manager explicit Mock/Test Mode continues to operate without a Trusted Audit Adapter",async()=>{
+ const manager=createRunManager({mode:"test",storage:createMockRunStorage(),workerId:"run-test",
+  executor:{async execute(){return {status:"completed"};},async resume(){return {status:"completed"};},cancel(){},getJob(){return null;}},
+  resolveActor:async()=>({id:"actor-1",active:true}),authorizeTransition:async()=>true});
+ const created=await manager.create({jobId:"run-test-job",idempotencyKey:"run-test-key",plan:{goal:"test",steps:[{id:"s1",tool:"mock.read",input:{}}]},identityProof:"proof"});
+ assert.equal(created.job.status,"queued");
+ assert.equal((await manager.start("run-test-job","proof")).status,"completed");
 });
