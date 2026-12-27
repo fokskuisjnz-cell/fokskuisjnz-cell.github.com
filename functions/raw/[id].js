@@ -1,7 +1,7 @@
 import { isBlocked, recordFailure } from "../../lib/auth-limit.js";
 
 // NEXUS V7 Anti-Leak Raw Script Server (/raw/[id])
-// Supports Delta HttpGet (?key=...) AND Delta request() (X-Nexus-Key header)
+// Requires request() with X-Nexus-Key header; query-string credentials are rejected.
 
 // Constant-time compare: hash both sides so the loop length never depends on input
 async function safeEqual(a, b) {
@@ -85,8 +85,8 @@ export async function onRequestGet(context) {
   }
 
   const ua = (request.headers.get("User-Agent") || "").toLowerCase();
-  const reqKey = request.headers.get("X-Nexus-Key") || url.searchParams.get("key") || "";
-  const reqPin = request.headers.get("X-Nexus-Pin") || url.searchParams.get("pin") || "";
+  const reqKey = request.headers.get("X-Nexus-Key") || "";
+  const reqPin = request.headers.get("X-Nexus-Pin") || "";
 
   // RAW_KEY only reads scripts; falls back to DELTA_KEY when unset
   const rawKey = env.RAW_KEY || env.DELTA_KEY || "";
@@ -135,7 +135,7 @@ export async function onRequestGet(context) {
     }
     if (looksLikeBrowser && url.searchParams.get("allow_browser") !== "1" && !reqKey) {
       return new Response(
-        '-- NEXUS Anti-Leak Shield Active\n-- Open this endpoint from Roblox / Delta Executor with ?key=YOUR_DELTA_KEY',
+        '-- NEXUS Anti-Leak Shield Active\n-- Use request() with the X-Nexus-Key header.',
         {
           status: 403,
           headers: {
