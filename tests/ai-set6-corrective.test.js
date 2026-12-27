@@ -10,7 +10,7 @@ const binding = () => ({actorId:"actor-1",jobId:"job-1",action:"write",resourceT
 function fixture({append,authorizeApproval}={}) {
   const storage=createMockApprovalStorage();
   const auditLog={append:append||(async()=>{})};
-  const engine=createApprovalEngine({storage,auditLog,clock:()=>1000,
+  const engine=createApprovalEngine({mode:"test",storage,auditLog,clock:()=>1000,
     resolveActor:async()=>({id:"approver-1",active:true}),
     authorizeApproval:authorizeApproval||(async()=>true)});
   return {storage,engine,auditLog};
@@ -103,7 +103,7 @@ test("successful handler side effect followed by audit failure is uncertain and 
   registry.registerTool({name:"mock.write",description:"Mock write",inputSchema:{type:"object",properties:{resourceId:{type:"string"}},required:["resourceId"],additionalProperties:false},permission:"doc.write",riskLevel:"low",enabled:true});
   let handlerCalls=0;
   const auditLog={append:async event=>{if(event.type==="tool.call.completed")throw Error("audit unavailable after side effect");}};
-  const executor=createExecutor({
+  const executor=createExecutor({mode:"test",
     toolRegistry:registry,
     permissionEngine:{authorize:async()=>({decision:"allow",actorId:"actor-1",permission:"doc.write",riskLevel:"low",action:"write",resource:{type:"document",id:"doc-1"}})},
     handlers:new Map([["mock.write",async()=>{handlerCalls++;return {persisted:true};}]]),
