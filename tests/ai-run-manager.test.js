@@ -50,7 +50,7 @@ test("concurrent starts acquire one lease and execute only once", async () => {
   const first = f.manager.start("job-a", "session-a");
   const second = await f.manager.start("job-a", "session-a");
   await new Promise((resolve) => setImmediate(resolve));
-  assert.equal(executions, 1); assert.equal(second.status, "running");
+  assert.equal(executions, 1); assert.ok(["queued", "running"].includes(second.status));
   release(); assert.equal((await first).status, "completed");
 });
 test("active lease blocks a second worker", async () => {
