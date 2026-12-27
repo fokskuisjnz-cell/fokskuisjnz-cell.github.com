@@ -15,10 +15,10 @@ function fixture({ executor, allow = true, clock = () => 1000, workerId = "worke
   const manager = createRunManager({
     storage, executor: runExecutor, workerId, clock, leaseTtlMs: 100,
     resolveActor: async (proof) => proof === "session-a" ? { id: "actor-a", active: true } : { id: "actor-b", active: true },
-    authorizeTransition: async ({ actorId, action, job }) => {
+    authorizeTransition: authorizeTransition || (async ({ actorId, action, job }) => {
       calls.push({ kind: "authorize", actorId, action, jobId: job?.jobId || null });
       return authorized && (!job || job.actorId === actorId);
-    },
+    }),
     maxAttempts: 2,
     retrySafetyResolver: retrySafetyResolver || (async () => false),
   });
