@@ -356,6 +356,11 @@
     <section id="tab-ai" class="tab-pane">
       <div class="card">
         <h3>🤖 AI Studio &amp; Remote Spy → Luau Auto-Generator</h3>
+        <div class="muted" style="margin-bottom:8px;">Gemini Key Pool รองรับสูงสุด 5 คีย์ • คีย์เก็บเป็น Cloudflare Secrets เท่านั้น • หน้านี้จะแสดงเฉพาะสถานะ ไม่แสดงค่าคีย์</div>
+        <div class="row">
+          <button class="secondary" onclick="refreshAiKeyStatus()">ตรวจสอบสถานะ AI Keys</button>
+          <span id="aiKeyPoolStatus" class="muted">ยังไม่ได้ตรวจสอบสถานะ</span>
+        </div>
         <div class="row">
           <select id="aiMode">
             <option value="remote_audit">🔍 วิเคราะห์ Remote Spy Log + เจนสคริปต์บอท</option>
@@ -705,6 +710,23 @@ print("[NEXUS V7] Delta Script Running!")`;
           .join("");
       } catch (e) {
         tbody.innerHTML = `<tr><td colspan="6" style="color:#ef4444;">Error: ${escapeHtml(e.message)}</td></tr>`;
+      }
+    }
+
+    async function refreshAiKeyStatus() {
+      const box = document.getElementById("aiKeyPoolStatus");
+      box.textContent = "กำลังตรวจสอบ...";
+      try {
+        const data = await apiFetch("/api/ai");
+        const configured = (data.gemini || []).filter((slot) => slot.configured);
+        const labels = configured.map((slot) =>
+          "Key " + slot.slot + (slot.coolingDown ? " (พักชั่วคราว)" : " (พร้อม)")
+        );
+        if (data.legacyGeminiConfigured) labels.push("Legacy Gemini");
+        if (data.openaiConfigured) labels.push("OpenAI Fallback");
+        box.textContent = labels.length ? labels.join(" • ") : "ยังไม่มี AI API Key ที่ตั้งค่าไว้";
+      } catch (e) {
+        box.textContent = "ตรวจสอบไม่ได้: " + e.message;
       }
     }
 
