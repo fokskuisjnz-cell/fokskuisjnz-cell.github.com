@@ -362,6 +362,11 @@
           <button class="secondary" onclick="refreshAiKeyStatus()">ตรวจสอบสถานะ AI Keys</button>
           <span id="aiKeyPoolStatus" class="muted">ยังไม่ได้ตรวจสอบสถานะ</span>
         </div>
+        <input id="aiKeyInput" type="password" autocomplete="off" placeholder="วาง Gemini API Key (AQ.… หรือ AIza…)" style="margin-bottom:8px;" />
+        <div class="row" style="margin-bottom:10px;">
+          <button onclick="saveAiKeyFromWeb()">บันทึกคีย์</button>
+          <button class="secondary" onclick="deleteAiKeyFromWeb()">ลบคีย์</button>
+        </div>
         <div class="row">
           <select id="aiMode">
             <option value="remote_audit">🔍 วิเคราะห์ Remote Spy Log + เจนสคริปต์บอท</option>
@@ -740,6 +745,32 @@ print("[NEXUS V7] Delta Script Running!")`;
       }
     }
 
+    async function saveAiKeyFromWeb() {
+      const input = document.getElementById("aiKeyInput");
+      const box = document.getElementById("aiKeyPoolStatus");
+      const apiKey = input.value.trim();
+      if (!apiKey) { box.textContent = "วางคีย์ในช่องก่อน"; return; }
+      box.textContent = "กำลังบันทึก...";
+      try {
+        const data = await apiFetch("/api/ai-key", { method: "POST", body: JSON.stringify({ apiKey }) });
+        input.value = "";
+        box.textContent = data.verified ? "บันทึกแล้ว คีย์ใช้ได้" : "บันทึกแล้ว แต่ยังตรวจกับ Google ไม่ได้";
+      } catch (error) {
+        box.textContent = "บันทึกไม่สำเร็จ: " + error.message;
+      }
+    }
+
+    async function deleteAiKeyFromWeb() {
+      if (!confirm("ลบคีย์ AI ที่บันทึกจากหน้าเว็บ?")) return;
+      const box = document.getElementById("aiKeyPoolStatus");
+      try {
+        await apiFetch("/api/ai-key", { method: "DELETE" });
+        box.textContent = "ลบคีย์แล้ว";
+      } catch (error) {
+        box.textContent = "ลบไม่สำเร็จ: " + error.message;
+      }
+    }
+
     async function refreshAiKeyStatus() {
       const box = document.getElementById("aiKeyPoolStatus");
       box.textContent = "กำลังตรวจสอบ...";
@@ -749,6 +780,7 @@ print("[NEXUS V7] Delta Script Running!")`;
         const labels = configured.map((slot) =>
           "Key " + slot.slot + (slot.coolingDown ? " (พักชั่วคราว)" : " (พร้อม)")
         );
+        if (data.webKeyConfigured) labels.unshift("คีย์จากหน้าเว็บ (พร้อม)");
         if (data.legacyGeminiConfigured) labels.push("Legacy Gemini");
         if (data.openaiConfigured) labels.push("OpenAI Fallback");
         box.textContent = labels.length ? labels.join(" • ") : "ยังไม่มี AI API Key ที่ตั้งค่าไว้";

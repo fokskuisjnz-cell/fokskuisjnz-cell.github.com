@@ -1,4 +1,5 @@
 // NEXUS V7 Central Middleware: same-origin CORS + dual auth (fail closed).
+import { loadAiKey } from "../lib/ai-key.js";
 import { isBlocked, recordFailure } from "../lib/auth-limit.js";
 import { isTrustedActorContext } from "../lib/ai-core/trusted-identity.js";
 
@@ -67,7 +68,7 @@ export async function onRequest(context) {
       ok: true, version: "V7.0", auth_configured: true,
       kv_bound: Boolean(env.NEXUS_KV), d1_bound: Boolean(env.NEXUS_DB),
       delta_key_enabled: Boolean(deltaKey),
-      ai_enabled: Boolean(env.GEMINI_API_KEY || env.OPENAI_API_KEY || [1, 2, 3, 4, 5].some((slot) => env[`GEMINI_API_KEY_${slot}`])),
+      ai_enabled: Boolean(await loadAiKey(env) || env.GEMINI_API_KEY || env.OPENAI_API_KEY || [1, 2, 3, 4, 5].some((slot) => env[`GEMINI_API_KEY_${slot}`])),
     }), request);
   }
   context.data ||= {};
