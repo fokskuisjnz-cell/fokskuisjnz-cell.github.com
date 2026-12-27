@@ -4,6 +4,7 @@ import { isBlocked } from "../lib/auth-limit.js";
 import { isBlockedHost, onRequestGet as proxyGet } from "../functions/api/proxy.js";
 import { onRequestPost as commandPost } from "../functions/api/cmd/[botId].js";
 import { onRequestGet as rawGet } from "../functions/raw/[id].js";
+import { onRequestGet as aiStatus, onRequestPost as aiPost } from "../functions/api/ai.js";
 import { readFile } from "node:fs/promises";
 import vm from "node:vm";
 
@@ -76,4 +77,48 @@ test("dashboard keeps credentials out of localStorage and URL query strings", as
   const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
   assert.ok(scripts.length > 0);
   for (const script of scripts) new vm.Script(script[1]);
+});
+
+
+test("Gemini key pool rotates to the next key without putting secrets in URLs", async () => {
+  const originalFetch = globalThis.fetch;
+  const seen = [];
+  globalThis.fetch = async (url, options) => {
+    seen.push({ url: String(url), key: options.headers["x-goog-api-key"], body: JSON.parse(options.body) });
+    if (seen.length === 1) return new Response(JSON.stringify({ error: { message: "rate limited" } }), { status: 429 });
+    return new Response(JSON.stringify({
+      candidates: [{ content: { parts: [{ text: "คำตอบทดสอบ" }] } }],
+    }), { status: 200 });
+  };
+  try {
+    const response = await aiPost({
+      request: new Request("https://nexus.example/api/ai", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prompt: "อธิบายการตรวจสอบ RemoteEvent ในเกมของฉัน", mode: "remote_audit" }),
+      }),
+      env: { GEMINI_API_KEY_1: "test-key-one", GEMINI_API_KEY_2: "test-key-two" },
+      data: { authRole: "admin" },
+    });
+    const data = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(data.provider, "gemini");
+    assert.equal(data.answer, "คำตอบทดสอบ");
+    assert.equal(seen.length, 2);
+    assert.equal(seen[0].key, "test-key-one");
+    assert.equal(seen[1].key, "test-key-two");
+    assert.equal(seen.every((entry) => !entry.url.includes("?key=")), true);
+    assert.match(seen[1].body.systemInstruction.parts[0].text, /Never generate exploit\/executor scripts/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("AI status exposes only configured flags, never key values", async () => {
+  const response = await aiStatus({ env: { GEMINI_API_KEY_1: "do-not-return-this", GEMINI_API_KEY_3: "also-secret" } });
+  const body = await response.text();
+  assert.equal(response.status, 200);
+  assert.equal(body.includes("do-not-return-this"), false);
+  assert.equal(body.includes("also-secret"), false);
+  assert.equal(body.includes('"slot":1'), true);
+  assert.equal(body.includes('"slot":3'), true);
 });
