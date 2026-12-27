@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createMockSnapshotStorage, createSnapshotManager, createTrustedSnapshotStorage, isTrustedSnapshotStorage } from "../lib/ai-core/snapshot-manager.js";
+import { createTrustedAuditLog } from "../lib/ai-core/audit-log.js";
 
 function fixture({content={code:"print('hello')",settings:{enabled:true}},failAudit=false,failApproval=false}={}) {
   const storage=createMockSnapshotStorage();
@@ -101,4 +102,46 @@ test("trusted snapshot adapter requires healthy and integrity-verified productio
 test("explicit Test Mode continues to support mock snapshots",async()=>{
  const f=fixture(),s=await f.manager.createSnapshot({identityProof:"session",resource,expectedVersion:1});
  assert.equal(s.operation,"capture");
+});
+
+
+function trustedFixture({snapshotReady=true,auditReady=true}={}) {
+ const backing=createMockSnapshotStorage();
+ backing.seedResource({resourceType:"script",resourceId:"script-1",ownerId:"actor-1",version:1,content:{code:"baseline"}});
+ const snapshotStorage=createTrustedSnapshotStorage({storage:{kind:"production",
+  getCurrent:(...a)=>backing.getCurrent(...a),getSnapshot:(...a)=>backing.getSnapshot(...a),listSnapshots:(...a)=>backing.listSnapshots(...a),
+  createSnapshotWithAudit:(...a)=>backing.createSnapshotWithAudit(...a),rollbackWithAudit:(...a)=>backing.rollbackWithAudit(...a),
+  healthCheck:async()=>snapshotReady,verify:async()=>({valid:true})}});
+ const events=[];
+ const auditStorage={kind:"production",async healthCheck(){return auditReady;},
+  append(event){events.push(event);return event;},list(){return events;}};
+ const auditLog=createTrustedAuditLog({storage:auditStorage,clock:()=>1000});
+ const manager=createSnapshotManager({storage:snapshotStorage,auditLog,
+  resolveActor:async()=>({id:"actor-1",active:true}),authorizeSnapshot:async()=>true,
+  verifyApproval:async()=>true,clock:()=>1000,idFactory:()=>"trusted-snapshot"});
+ return {manager,backing,events};
+}
+
+test("Execution Mode checks snapshot and audit readiness before snapshot writes",async()=>{
+ const snapshotDown=trustedFixture({snapshotReady:false});
+ await assert.rejects(()=>snapshotDown.manager.createSnapshot({identityProof:"session",resource,expectedVersion:1}),/trusted_snapshot_unavailable/);
+ assert.equal(snapshotDown.backing.listSnapshots(resource).length,0);
+ const auditDown=trustedFixture({auditReady:false});
+ await assert.rejects(()=>auditDown.manager.createSnapshot({identityProof:"session",resource,expectedVersion:1}),/trusted_audit_unavailable/);
+ assert.equal(auditDown.backing.listSnapshots(resource).length,0);
+});
+
+test("Execution Mode audit append failure blocks snapshot and rollback persistence",async()=>{
+ const backing=createMockSnapshotStorage();
+ backing.seedResource({resourceType:"script",resourceId:"script-1",ownerId:"actor-1",version:1,content:{code:"baseline"}});
+ const snapshotStorage=createTrustedSnapshotStorage({storage:{kind:"production",
+  getCurrent:(...a)=>backing.getCurrent(...a),getSnapshot:(...a)=>backing.getSnapshot(...a),listSnapshots:(...a)=>backing.listSnapshots(...a),
+  createSnapshotWithAudit:(...a)=>backing.createSnapshotWithAudit(...a),rollbackWithAudit:(...a)=>backing.rollbackWithAudit(...a),
+  healthCheck:async()=>true,verify:async()=>({valid:true})}});
+ const auditStorage={kind:"production",async healthCheck(){return true;},append(){throw Error("audit_storage_offline");},list(){return [];}};
+ const auditLog=createTrustedAuditLog({storage:auditStorage,clock:()=>1000});
+ const blocked=createSnapshotManager({storage:snapshotStorage,auditLog,
+  resolveActor:async()=>({id:"actor-1",active:true}),authorizeSnapshot:async()=>true,verifyApproval:async()=>true});
+ await assert.rejects(()=>blocked.createSnapshot({identityProof:"session",resource,expectedVersion:1}),/audit_storage_offline/);
+ assert.equal(backing.listSnapshots(resource).length,0);
 });
