@@ -121,3 +121,14 @@ test("job identity, plan and actor cannot be overwritten by lifecycle requests",
   await assert.rejects(() => f.manager.resume("job-a", "session-a", { actorId: "actor-b", jobId: "job-b" }), /job_not_paused/);
   assert.equal((await f.manager.status("job-a", "session-a")).actorId, "actor-a");
 });
+
+test("cancel cannot race an active lease and a cancelled job cannot later start", async () => {
+  const f = fixture(); await create(f.manager);
+  const lease = f.storage.acquireLease("job-a", "worker-a", 1000, 100);
+  assert.ok(lease);
+  await assert.rejects(() => f.manager.cancel("job-a", "session-a"), /job_running/);
+  f.storage.releaseLease("job-a", "worker-a", lease.token);
+  assert.equal((await f.manager.cancel("job-a", "session-a")).status, "cancelled");
+  assert.equal((await f.manager.start("job-a", "session-a")).status, "cancelled");
+  assert.equal(f.calls.filter((c) => c.kind === "execute").length, 0);
+});
