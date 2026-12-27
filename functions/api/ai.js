@@ -1,21 +1,127 @@
-// NEXUS V7 AI Gateway & Remote Spy -> Luau Auto-Generator (/api/ai)
-// Keeps GEMINI_API_KEY / OPENAI_API_KEY hidden on Cloudflare Edge
-
+// NEXUS V7 AI Gateway with server-side Gemini key rotation.
 const SYSTEM_PROMPTS = {
   general:
-    "You are NEXUS V7, an expert Roblox Luau engineer specializing in high-performance, mobile-safe (Delta Executor) Luau scripting, --!optimize 2, clean UI hubs, and anti-stuck farming architecture. Reply concisely in Thai with clean Luau code blocks.",
+    "You are NEXUS V7, a Roblox Studio Luau engineering assistant for games the user owns. Focus on maintainable gameplay systems, performance, accessibility, and secure server/client architecture. Never create executor scripts, cheats, exploit loaders, bypasses, auto-farming, or code intended to manipulate games the user does not own. Reply in Thai with concise explanations and Studio-ready examples.",
   remote_audit:
-    "You are NEXUS V7 Remote Security Auditor & Auto-Generator. Analyze the provided RemoteEvent/RemoteFunction capture logs, identify missing sanity checks (distance, cooldown, parameter validation), and generate a clean, optimized Delta-compatible Luau script (with pcall protection, task.wait throttling, and Mobile Mini Hub toggle). Explain findings briefly in Thai, followed by complete runnable Luau code.",
+    "You are NEXUS V7, a Roblox game security reviewer. Analyze RemoteEvent/RemoteFunction logs for missing server-side authorization, distance checks, cooldowns, type validation, and rate limits. Provide secure server-side Roblox Studio patterns for a game the user owns. Never generate exploit/executor scripts, cheat automation, remote abuse, or bypass instructions. Reply in Thai.",
 };
+
+const KEY_COOLDOWN_MS = 60_000;
+const keyCooldowns = new Map();
+
+function geminiSlots(env) {
+  const numbered = Array.from({ length: 5 }, (_, index) => ({
+    slot: index + 1,
+    key: env[`GEMINI_API_KEY_${index + 1}`],
+  })).filter((entry) => typeof entry.key === "string" && entry.key.trim());
+  if (numbered.length) return numbered;
+  return env.GEMINI_API_KEY
+    ? [{ slot: "legacy", key: env.GEMINI_API_KEY }]
+    : [];
+}
+
+function publicStatus(env) {
+  const slots = Array.from({ length: 5 }, (_, index) => {
+    const slot = index + 1;
+    const configured = Boolean(env[`GEMINI_API_KEY_${slot}`]);
+    const until = keyCooldowns.get(String(slot)) || 0;
+    return { slot, configured, coolingDown: configured && until > Date.now() };
+  });
+  const legacyConfigured = !slots.some((item) => item.configured) && Boolean(env.GEMINI_API_KEY);
+  return {
+    ok: true,
+    gemini: slots,
+    legacyGeminiConfigured: legacyConfigured,
+    openaiConfigured: Boolean(env.OPENAI_API_KEY),
+    aiEnabled: slots.some((item) => item.configured) || legacyConfigured || Boolean(env.OPENAI_API_KEY),
+  };
+}
+
+async function callGemini(env, prompt, sysPrompt) {
+  const keys = geminiSlots(env);
+  const model = env.GEMINI_MODEL || "gemini-2.5-flash";
+  let lastStatus = 0;
+
+  for (const entry of keys) {
+    const cooldownKey = String(entry.slot);
+    if ((keyCooldowns.get(cooldownKey) || 0) > Date.now()) continue;
+    try {
+      const response = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-goog-api-key": entry.key,
+          },
+          body: JSON.stringify({
+            systemInstruction: { parts: [{ text: sysPrompt }] },
+            contents: [{ role: "user", parts: [{ text: prompt }] }],
+            generationConfig: { temperature: 0.4, maxOutputTokens: 4096 },
+          }),
+          signal: AbortSignal.timeout(25_000),
+        }
+      );
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        lastStatus = response.status;
+        keyCooldowns.set(cooldownKey, Date.now() + KEY_COOLDOWN_MS);
+        continue;
+      }
+      const answer = data?.candidates?.[0]?.content?.parts?.map((part) => part.text || "").join("").trim();
+      if (!answer) {
+        lastStatus = 502;
+        keyCooldowns.set(cooldownKey, Date.now() + KEY_COOLDOWN_MS);
+        continue;
+      }
+      keyCooldowns.delete(cooldownKey);
+      return { answer, provider: "gemini", slot: entry.slot };
+    } catch {
+      lastStatus = 502;
+      keyCooldowns.set(cooldownKey, Date.now() + KEY_COOLDOWN_MS);
+    }
+  }
+  return { error: keys.length ? "All configured Gemini keys are unavailable" : "No Gemini key configured", status: lastStatus || 503 };
+}
+
+async function callOpenAI(env, prompt, sysPrompt) {
+  if (!env.OPENAI_API_KEY) return null;
+  const baseUrl = (env.OPENAI_BASE_URL || "https://api.openai.com/v1").replace(/\/$/, "");
+  const model = env.OPENAI_MODEL || "gpt-4o-mini";
+  const response = await fetch(`${baseUrl}/chat/completions`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${env.OPENAI_API_KEY}`,
+    },
+    body: JSON.stringify({
+      model,
+      messages: [
+        { role: "system", content: sysPrompt },
+        { role: "user", content: prompt },
+      ],
+      temperature: 0.4,
+    }),
+    signal: AbortSignal.timeout(25_000),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error("OpenAI provider unavailable");
+  const answer = data?.choices?.[0]?.message?.content?.trim();
+  if (!answer) throw new Error("OpenAI returned an empty response");
+  return answer;
+}
+
+export async function onRequestGet({ env }) {
+  return Response.json(publicStatus(env));
+}
 
 export async function onRequestPost(context) {
   const { request, env } = context;
-
   let body;
   try {
     body = await request.json();
   } catch {
-    return Response.json({ error: "Invalid JSON body" }, { status: 400 });
+    return Response.json({ ok: false, error: "Invalid JSON body" }, { status: 400 });
   }
 
   const prompt = String(body.prompt || "").trim();
@@ -23,95 +129,51 @@ export async function onRequestPost(context) {
   const autoSaveId = String(body.autoSaveId || "")
     .trim()
     .toLowerCase()
-    .replace(/[^a-z0-9_-]/g, "");
+    .replace(/[^a-z0-9_-]/g, "")
+    .slice(0, 48);
 
-  if (!prompt) {
-    return Response.json({ error: "Missing 'prompt'" }, { status: 400 });
-  }
+  if (!prompt) return Response.json({ ok: false, error: "Missing 'prompt'" }, { status: 400 });
+  if (prompt.length > 20_000) return Response.json({ ok: false, error: "Prompt too large (max 20,000 characters)" }, { status: 413 });
 
-  // Writing to the script store is admin-only, and never overwrites by accident
+  // Script storage remains admin-only and overwrite-protected.
   let previous = null;
   if (autoSaveId) {
     if (context.data?.authRole !== "admin") {
-      return Response.json({ ok: false, error: "autoSaveId requires admin (NEXUS_PIN)" }, { status: 403 });
+      return Response.json({ ok: false, error: "autoSaveId requires admin authentication" }, { status: 403 });
     }
     if (env.NEXUS_KV) {
       const existing = await env.NEXUS_KV.get(`script:${autoSaveId}`);
       if (existing !== null) {
         if (body.allowOverwrite !== true) {
-          return Response.json(
-            { ok: false, error: `Script '${autoSaveId}' already exists (send allowOverwrite: true)` },
-            { status: 409 }
-          );
+          return Response.json({ ok: false, error: `Script '${autoSaveId}' already exists (send allowOverwrite: true)` }, { status: 409 });
         }
-        try {
-          previous = JSON.parse(existing);
-        } catch {}
+        try { previous = JSON.parse(existing); } catch {}
       }
     }
   }
 
   const sysPrompt = SYSTEM_PROMPTS[mode];
   let answer = "";
+  let provider = "";
 
   try {
-    if (env.GEMINI_API_KEY) {
-      const model = env.GEMINI_MODEL || "gemini-2.5-flash";
-      const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${env.GEMINI_API_KEY}`;
-      const res = await fetch(apiUrl, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: sysPrompt }] },
-          contents: [{ role: "user", parts: [{ text: prompt }] }],
-          generationConfig: { temperature: 0.4, maxOutputTokens: 4096 },
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        return Response.json(
-          { ok: false, error: data?.error?.message || "Gemini API error" },
-          { status: 502 }
-        );
-      }
-      answer = data?.candidates?.[0]?.content?.parts?.map((p) => p.text).join("") || "";
+    const gemini = await callGemini(env, prompt, sysPrompt);
+    if (gemini.answer) {
+      answer = gemini.answer;
+      provider = "gemini";
     } else if (env.OPENAI_API_KEY) {
-      const baseUrl = (env.OPENAI_BASE_URL || "https://api.openai.com/v1").replace(/\/$/, "");
-      const model = env.OPENAI_MODEL || "gpt-4o-mini";
-      const res = await fetch(`${baseUrl}/chat/completions`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${env.OPENAI_API_KEY}`,
-        },
-        body: JSON.stringify({
-          model,
-          messages: [
-            { role: "system", content: sysPrompt },
-            { role: "user", content: prompt },
-          ],
-          temperature: 0.4,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        return Response.json(
-          { ok: false, error: data?.error?.message || "OpenAI API error" },
-          { status: 502 }
-        );
-      }
-      answer = data?.choices?.[0]?.message?.content || "";
+      answer = await callOpenAI(env, prompt, sysPrompt);
+      provider = "openai";
     } else {
-      return Response.json(
-        {
-          ok: false,
-          error: "ยังไม่ได้ตั้งค่า GEMINI_API_KEY หรือ OPENAI_API_KEY ใน Cloudflare Environment Variables",
-        },
-        { status: 400 }
-      );
+      const noKeys = gemini.status === 503 && !geminiSlots(env).length;
+      return Response.json({
+        ok: false,
+        error: noKeys
+          ? "ยังไม่ได้ตั้งค่า Gemini API Key ใน Cloudflare Secrets"
+          : "Gemini keys unavailable; configure another key or OpenAI fallback",
+      }, { status: noKeys ? 503 : 502 });
     }
 
-    // Optional: Auto-extract first Luau code block and save straight to /raw/[autoSaveId]
     let savedRawUrl = null;
     if (autoSaveId && env.NEXUS_KV) {
       const match = answer.match(/```(?:lua|luau)?\n([\s\S]*?)```/i);
@@ -130,13 +192,8 @@ export async function onRequestPost(context) {
       savedRawUrl = `${new URL(request.url).origin}/raw/${autoSaveId}`;
     }
 
-    return Response.json({
-      ok: true,
-      mode,
-      answer,
-      savedRawUrl,
-    });
-  } catch (err) {
-    return Response.json({ ok: false, error: String(err) }, { status: 502 });
+    return Response.json({ ok: true, mode, provider, answer, savedRawUrl });
+  } catch {
+    return Response.json({ ok: false, error: "AI providers are currently unavailable" }, { status: 502 });
   }
 }
