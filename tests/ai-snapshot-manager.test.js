@@ -152,3 +152,21 @@ test("Test Mode continues to operate with explicit Mock Storage and Mock Audit a
  assert.equal(s.operation,"capture");
  assert.equal(isMockSnapshotAuditAdapter(f.auditLog),true);
 });
+
+test("listSnapshots awaits asynchronous Storage and authorizes against the resolved owner resource",async()=>{
+ const f=fixture();
+ await f.manager.createSnapshot({identityProof:"session",resource,expectedVersion:1});
+ let authorizedCurrent;
+ const asyncStorage={...f.storage,getCurrent:async input=>f.storage.getCurrent(input)};
+ const manager=createSnapshotManager({mode:"test",storage:asyncStorage,auditLog:f.auditLog,
+  resolveActor:async proof=>proof==="session"?{id:"actor-1",active:true}:{id:"other-actor",active:true},
+  authorizeSnapshot:async({actorId,current})=>{
+   authorizedCurrent=current;
+   return actorId===current?.ownerId&&current?.ownerId==="actor-1";
+  },
+  verifyApproval:async()=>true});
+ const listed=await manager.listSnapshots({identityProof:"session",resource});
+ assert.equal(listed.length,1);
+ assert.equal(authorizedCurrent.ownerId,"actor-1");
+ await assert.rejects(()=>manager.listSnapshots({identityProof:"other",resource}),/snapshot_forbidden/);
+});
