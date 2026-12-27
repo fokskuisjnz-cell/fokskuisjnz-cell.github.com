@@ -91,14 +91,22 @@ test("concurrent rollbacks use optimistic locking and only one can commit",async
  assert.equal(results.filter(x=>x.status==="rejected").length,1);
  assert.equal(f.storage.getCurrent(resource).version,3);
 });
-test("Mock Audit Readiness Failure prevents snapshot writes",async()=>{
+test("Mock Audit Readiness Failure prevents snapshot and rollback writes",async()=>{
  const storage=createMockSnapshotStorage();
  storage.seedResource({resourceType:"script",resourceId:"script-1",ownerId:"actor-1",version:1,content:{code:"baseline"}});
- const corruptAudit=createMockSnapshotAuditAdapter({storage:{kind:"mock",append(){},list(){return [{sequence:9,previousHash:"BROKEN",hash:"bad"}];}}});
- const manager=createSnapshotManager({mode:"test",storage,auditLog:corruptAudit,
+ const goodAudit=createMockSnapshotAuditAdapter({clock:()=>1000});
+ const good=createSnapshotManager({mode:"test",storage,auditLog:goodAudit,
   resolveActor:async()=>({id:"actor-1",active:true}),authorizeSnapshot:async()=>true,verifyApproval:async()=>true});
- await assert.rejects(()=>manager.createSnapshot({identityProof:"session",resource,expectedVersion:1}),/mock_snapshot_audit_integrity_failure/);
- assert.equal(storage.listSnapshots(resource).length,0);
+ const source=await good.createSnapshot({identityProof:"session",resource,expectedVersion:1});
+ storage.seedResource({resourceType:"script",resourceId:"script-1",ownerId:"actor-1",version:2,content:{code:"changed"}});
+ const corruptAudit=createMockSnapshotAuditAdapter({storage:{kind:"mock",append(){},list(){return [{sequence:9,previousHash:"BROKEN",hash:"bad"}];}}});
+ const blocked=createSnapshotManager({mode:"test",storage,auditLog:corruptAudit,
+  resolveActor:async()=>({id:"actor-1",active:true}),authorizeSnapshot:async()=>true,verifyApproval:async()=>true});
+ await assert.rejects(()=>blocked.createSnapshot({identityProof:"session",resource,expectedVersion:2}),/mock_snapshot_audit_integrity_failure/);
+ await assert.rejects(()=>blocked.rollback({identityProof:"session",resource,snapshotId:source.snapshotId,expectedCurrentVersion:2,
+  jobId:"job-readiness",taskId:"task-readiness",approvalProof:{approved:true}}),/mock_snapshot_audit_integrity_failure/);
+ assert.equal(storage.listSnapshots(resource).length,1);
+ assert.equal(storage.getCurrent(resource).version,2);
 });
 test("Audit Append Failure prevents both snapshot and rollback writes",async()=>{
  const f=fixture({failAudit:true});
