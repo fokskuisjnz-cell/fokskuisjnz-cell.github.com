@@ -125,7 +125,7 @@ test("Storage contract validation is separate from Production readiness",()=>{
  assert.throws(()=>createTrustedSnapshotStorage({storage:deceptive}),/not_implemented/);
  assert.throws(()=>createSnapshotManager({mode:"execution",storage:contract,auditLog:{assertReady:async()=>true,append:async()=>true},
   resolveActor:async()=>({id:"actor-1",active:true}),authorizeSnapshot:async()=>true,verifyApproval:async()=>true}),
-  /verified durable Production Snapshot Adapter/);
+  /Trusted Snapshot and Audit Adapters/);
 });
 test("Mock-backed storage cannot pass Production Readiness Gate even with production label and callbacks",()=>{
  const backing=createMockSnapshotStorage();
@@ -137,7 +137,7 @@ test("Mock-backed storage cannot pass Production Readiness Gate even with produc
  assert.equal(isTrustedSnapshotStorage(contract),false);
  assert.throws(()=>createSnapshotManager({mode:"execution",storage:contract,auditLog:{assertReady:async()=>true,append:async()=>true},
   resolveActor:async()=>({id:"actor-1",active:true}),authorizeSnapshot:async()=>true,verifyApproval:async()=>true}),
-  /verified durable Production Snapshot Adapter/);
+  /Trusted Snapshot and Audit Adapters/);
 });
 test("Test Mode continues to operate with explicit Mock Storage and Mock Audit adapters",async()=>{
  const f=fixture(),s=await f.manager.createSnapshot({identityProof:"session",resource,expectedVersion:1});
