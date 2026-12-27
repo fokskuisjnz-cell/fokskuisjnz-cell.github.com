@@ -362,7 +362,10 @@ test("dashboard, script manager and Delta config controls remain in the project"
   assert.match(html, /Script Manager|คลังสคริปต์/i);
   assert.match(html, /Cloud Config Sync/i);
   assert.match(html, /refreshAiKeyStatus/);
-  assert.match(loader, /NEXUS_LOAD_CONFIG/);
+  assert.match(loader, /local function loadCloudConfig/);
   assert.match(loader, /NEXUS_SAVE_CONFIG/);
   assert.match(loader, /NEXUS_SEND_REMOTE_LOG/);
+  assert.match(loader, /act == "exec"[\\s\\S]*Rejected unsupported remote exec command/);
+  assert.equal(/loadstring\\(payload\\)/.test(loader), false);
+  for (const action of ["pause", "resume", "hop", "reload", "kill"]) assert.match(loader, new RegExp(`act == "${action}"`));
 });
