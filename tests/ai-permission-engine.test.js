@@ -33,8 +33,9 @@ const validApproval = (overrides = {}) => ({
 });
 
 test("requires trusted identity and resource resolvers", async () => {
-  assert.throws(() => createPermissionEngine({ policies }), /resolveActor/);
-  assert.throws(() => createPermissionEngine({ resolveActor: resolver, policies }), /resolveResource/);
+  assert.throws(() => createPermissionEngine({ policies }), /trusted server-side Resource Resolver/);
+  assert.throws(() => createPermissionEngine({ mode: "test", policies }), /resolveActor/);
+  assert.throws(() => createPermissionEngine({ mode: "test", resolveActor: resolver, policies }), /resolveResource/);
   const engine = makeEngine({ resolveActor: async () => null });
   assert.equal((await engine.authorize(request())).reason, "invalid_or_inactive_actor");
 });

@@ -52,14 +52,13 @@ test("invalid plan preview is rejected by Planner validation", async () => {
   assert.equal(response.status, 400);
 });
 
-test("job, approval, snapshot and audit mutations fail closed without trusted adapters", async () => {
+test("AI Studio mutations require a trusted server session before checking adapter readiness", async () => {
   for (const action of ["job.create", "job.pause", "job.resume", "job.cancel",
     "approval.approve", "approval.reject", "snapshot.rollback", "snapshot.list", "audit.list"]) {
     const response = await onRequestPost(context({ role: "admin", body: { action } }));
     const body = await response.json();
-    assert.equal(response.status, 503, action);
-    assert.equal(body.executionAllowed, false, action);
-    assert.equal(body.error, "capability_unavailable", action);
+    assert.equal(response.status, 401, action);
+    assert.equal(body.error, "trusted_session_required", action);
   }
 });
 
