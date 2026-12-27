@@ -80,7 +80,7 @@ test("consumes approvals once and prevents replay", async () => {
 });
 test("rejects approvals bound to another actor, action, resource or task", async () => {
   for (const change of [
-    { actorId: "other-user" }, { action: "write" }, { resourceId: "script-2" }, { taskId: "task-other" },
+    { actorId: "other-user" }, { action: "write" }, { resourceType: "account" }, { resourceId: "script-2" }, { taskId: "task-other" },
   ]) {
     const engine = makeEngine({ consumeApproval: approvalStore() });
     const result = await engine.authorize(request({ action: "delete", taskId: "task-9", approvalProof: validApproval(change) }));
