@@ -1,9 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { onRequestGet, onRequestPost } from "../functions/api/ai-studio.js";
+import { createMockIdentityProvider, createTrustedActorResolver } from "../lib/ai-core/trusted-identity.js";
 
-const context = ({ role, body } = {}) => ({
-  data: role ? { authRole: role } : {},
+const context = ({ role, body, trustedActor } = {}) => ({
+  data: { ...(role ? { authRole: role } : {}), ...(trustedActor ? { trustedActor } : {}) },
   request: new Request("https://nexus.invalid/api/ai-studio", {
     method: body === undefined ? "GET" : "POST",
     headers: { "Content-Type": "application/json" },
@@ -60,4 +61,19 @@ test("job, approval, snapshot and audit mutations fail closed without trusted ad
     assert.equal(body.executionAllowed, false, action);
     assert.equal(body.error, "capability_unavailable", action);
   }
+});
+
+test("a valid trusted session still cannot enable unavailable production mutations", async () => {
+  const token = "studio-session-token-0123456789abcdef";
+  const provider = createMockIdentityProvider({
+    sessions: [{ token, sessionId: "studio-session", actorId: "studio-actor", tenantId: "studio-tenant", expiresAt: Date.now() + 60_000 }],
+    actors: [{ id: "studio-actor", tenantId: "studio-tenant", active: true, permissions: ["studio.job.create"] }],
+  });
+  const resolver = createTrustedActorResolver({ identityProvider: provider });
+  const actor = await resolver.resolve(new Request("https://nexus.invalid/api/ai-studio", {
+    headers: { Cookie: "__Host-nexus_session=" + token },
+  }));
+  const response = await onRequestPost(context({ role: "admin", trustedActor: actor, body: { action: "job.create" } }));
+  assert.equal(response.status, 503);
+  assert.equal((await response.json()).executionAllowed, false);
 });

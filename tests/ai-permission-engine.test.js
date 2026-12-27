@@ -13,6 +13,7 @@ const resolver = async (proof) => proof === "valid-session" ? actor : null;
 const resourceResolver = async ({ resource }) => ({ exists: true, allowed: true, resource: { ...resource }, ownerId: "user-42" });
 const request = (overrides = {}) => ({ identityProof: "valid-session", action: "read", resource: { type: "script", id: "script-1" }, ...overrides });
 const makeEngine = (options = {}) => createPermissionEngine({
+  mode: "test",
   resolveActor: resolver, resolveResource: resourceResolver, policies, ...options,
 });
 const approvalStore = () => {
