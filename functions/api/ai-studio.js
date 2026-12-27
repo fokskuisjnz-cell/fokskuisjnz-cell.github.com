@@ -1,5 +1,5 @@
 import { createPlan } from "../../lib/ai-core/planner.js";
-import { isTrustedActorContext } from "../../lib/ai-core/trusted-identity.js";
+import { isTrustedProductionActorContext } from "../../lib/ai-core/trusted-identity.js";
 
 const unavailable = Object.freeze({
   enabled: false,
@@ -12,7 +12,7 @@ function isAdmin(context) {
   return context?.data?.authRole === "admin";
 }
 function hasTrustedActor(context) {
-  return isTrustedActorContext(context?.data?.trustedActor);
+  return isTrustedProductionActorContext(context?.data?.trustedActor);
 }
 export async function onRequestGet(context) {
   if (!isAdmin(context)) return response({ ok: false, error: "admin_authorization_required" }, 403);

@@ -62,7 +62,7 @@ test("AI Studio mutations require a trusted server session before checking adapt
   }
 });
 
-test("a valid trusted session still cannot enable unavailable production mutations", async () => {
+test("a Mock session is not accepted as a Production Actor for mutations", async () => {
   const token = "studio-session-token-0123456789abcdef";
   const provider = createMockIdentityProvider({
     sessions: [{ token, sessionId: "studio-session", actorId: "studio-actor", tenantId: "studio-tenant", expiresAt: Date.now() + 60_000 }],
@@ -73,6 +73,6 @@ test("a valid trusted session still cannot enable unavailable production mutatio
     headers: { Cookie: "__Host-nexus_session=" + token },
   }));
   const response = await onRequestPost(context({ role: "admin", trustedActor: actor, body: { action: "job.create" } }));
-  assert.equal(response.status, 503);
-  assert.equal((await response.json()).executionAllowed, false);
+  assert.equal(response.status, 401);
+  assert.equal((await response.json()).error, "trusted_session_required");
 });

@@ -5,6 +5,7 @@ import {
   createTrustedActorResolver,
   createMockResourceResolver,
   isTrustedActorContext,
+  isTrustedProductionActorContext,
 } from "../lib/ai-core/trusted-identity.js";
 import { createPermissionEngine } from "../lib/ai-core/permission-engine.js";
 
@@ -112,4 +113,15 @@ test("session identity changes are revalidated and stale Actor Context is reject
 });
 test("invalid Identity Provider fails closed", async () => {
   assert.throws(() => createTrustedActorResolver({ identityProvider: { mode: "test", getSession: async () => null } }), /Mock\/Test Identity Provider/);
+});
+
+test("Mock Actor Context is never accepted as a Production Identity", async () => {
+  const { actorResolver } = setup();
+  const actor = await actorResolver.resolve(request());
+  assert.equal(isTrustedActorContext(actor), true);
+  assert.equal(isTrustedProductionActorContext(actor), false);
+  assert.throws(() => createPermissionEngine({
+    mode: "execution", resolveResource: createMockResourceResolver({ resources: [] }),
+    policies: [{ action: "read", resourceType: "script", permission: "script.read", riskLevel: "low" }],
+  }), /trusted server-side Resource Resolver/);
 });
