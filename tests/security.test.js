@@ -328,3 +328,41 @@ test("config key is bound to the Roblox user ID in its secret name", async () =>
   const denied = await middleware(otherUser);
   assert.notEqual(denied.status, 200);
 });
+
+
+test("safe operational command actions remain available; only arbitrary exec is rejected", async () => {
+  const accepted = [];
+  const env = {
+    NEXUS_DB: {
+      prepare: (sql) => ({
+        bind: (...args) => ({
+          run: async () => { accepted.push({ sql, args }); return { success: true }; },
+        }),
+      }),
+    },
+  };
+  for (const action of ["hop", "pause", "resume", "reload", "kill"]) {
+    const response = await commandPost({
+      params: { botId: "owned-test-bot" },
+      request: new Request("https://nexus.example/api/cmd/owned-test-bot", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action, payload: "" }),
+      }),
+      env,
+    });
+    assert.equal(response.status, 200, action);
+  }
+  assert.equal(accepted.length, 5);
+});
+
+test("dashboard, script manager and Delta config controls remain in the project", async () => {
+  const html = await readFile(new URL("../public/index.html", import.meta.url), "utf8");
+  const loader = await readFile(new URL("../delta-scripts/nexus-loader.lua", import.meta.url), "utf8");
+  assert.match(html, /Dashboard|สถานะระบบ|NEXUS V7/i);
+  assert.match(html, /Script Manager|คลังสคริปต์/i);
+  assert.match(html, /Cloud Config Sync/i);
+  assert.match(html, /refreshAiKeyStatus/);
+  assert.match(loader, /NEXUS_LOAD_CONFIG/);
+  assert.match(loader, /NEXUS_SAVE_CONFIG/);
+  assert.match(loader, /NEXUS_SEND_REMOTE_LOG/);
+});
