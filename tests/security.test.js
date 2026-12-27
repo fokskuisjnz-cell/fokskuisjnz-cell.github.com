@@ -1,0 +1,79 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { isBlocked } from "../lib/auth-limit.js";
+import { isBlockedHost, onRequestGet as proxyGet } from "../functions/api/proxy.js";
+import { onRequestPost as commandPost } from "../functions/api/cmd/[botId].js";
+import { onRequestGet as rawGet } from "../functions/raw/[id].js";
+import { readFile } from "node:fs/promises";
+import vm from "node:vm";
+
+test("rate limiter fails closed when D1 is unavailable", async () => {
+  const request = new Request("https://nexus.example/api/health");
+  assert.equal(await isBlocked({}, request), true);
+});
+
+test("rate limiter blocks after threshold and permits below threshold", async () => {
+  const request = new Request("https://nexus.example/api/health", { headers: { "CF-Connecting-IP": "203.0.113.5" } });
+  const db = (count) => ({ prepare: () => ({ bind: () => ({ first: async () => ({ n: count }) }) }) });
+  assert.equal(await isBlocked({ NEXUS_DB: db(10) }, request), true);
+  assert.equal(await isBlocked({ NEXUS_DB: db(9) }, request), false);
+});
+
+test("proxy rejects private, loopback, link-local, reserved and IPv6 literals", () => {
+  for (const host of ["127.0.0.2", "10.0.0.1", "169.254.169.254", "172.20.1.2", "192.168.1.1", "198.51.100.4", "203.0.113.9", "::1", "fe80::1"]) {
+    assert.equal(isBlockedHost(host), true, host);
+  }
+  assert.equal(isBlockedHost("example.com"), false);
+});
+
+test("proxy revalidates redirect destinations before fetching them", async () => {
+  const originalFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async () => {
+    calls++;
+    return new Response(null, { status: 302, headers: { Location: "http://127.0.0.1/admin" } });
+  };
+  try {
+    const response = await proxyGet({ request: new Request("https://nexus.example/api/proxy?url=https%3A%2F%2Fexample.com") });
+    assert.equal(response.status, 403);
+    assert.equal(calls, 1);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("command API rejects arbitrary exec actions", async () => {
+  const response = await commandPost({
+    params: { botId: "bot-a" },
+    request: new Request("https://nexus.example/api/cmd/bot-a", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "exec", payload: "print('no')" }),
+    }),
+    env: {},
+  });
+  assert.equal(response.status, 400);
+});
+
+test("raw endpoint rejects query-string credentials", async () => {
+  const env = {
+    RAW_KEY: "test-secret",
+    NEXUS_KV: { get: async () => JSON.stringify({ code: "return true" }) },
+    NEXUS_DB: { prepare: () => ({ bind: () => ({ first: async () => ({ n: 0 }) }) }) },
+  };
+  const response = await rawGet({
+    params: { id: "sample" },
+    request: new Request("https://nexus.example/raw/sample?key=test-secret", { headers: { "User-Agent": "Delta" } }),
+    env,
+  });
+  assert.equal(response.status, 403);
+});
+
+test("dashboard keeps credentials out of localStorage and URL query strings", async () => {
+  const html = await readFile(new URL("../public/index.html", import.meta.url), "utf8");
+  const withoutComments = html.replace(/<!--[\s\S]*?-->/g, "");
+  assert.equal(/localStorage\s*\./.test(withoutComments), false);
+  assert.equal(/\?key=/.test(html), false);
+  const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
+  assert.ok(scripts.length > 0);
+  for (const script of scripts) new vm.Script(script[1]);
+});
