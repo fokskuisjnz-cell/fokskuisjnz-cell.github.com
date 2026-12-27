@@ -62,7 +62,8 @@ export async function onRequest(context) {
   if (!webPin) return deny(request, 503, "Server not configured: set NEXUS_PIN", { auth_configured: false });
 
   const deltaKey = env.DELTA_KEY;
-  const deltaConfigKey = env.DELTA_CONFIG_KEY;
+  const configUserId = path.startsWith("/api/config/") ? path.slice("/api/config/".length).split("/")[0] : "";
+  const deltaConfigKey = /^\\d{1,20}$/.test(configUserId) ? env[`DELTA_CONFIG_KEY_${configUserId}`] : "";
   // Credentials in query strings leak into browser history, logs and referrers.
   const reqPin = request.headers.get("X-Nexus-Pin") || "";
   const reqKey = request.headers.get("X-Nexus-Key") || "";
@@ -95,6 +96,7 @@ export async function onRequest(context) {
     context.data.authRole = "bot";
   } else if (isConfigWriter && isConfigWriteRoute) {
     context.data.authRole = "config-writer";
+    context.data.configUserId = configUserId;
   } else if (isBot || isConfigWriter) {
     return deny(request, 403, "Forbidden: credential is not allowed on this endpoint");
   } else {
