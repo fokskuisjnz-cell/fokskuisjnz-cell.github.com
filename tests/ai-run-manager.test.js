@@ -13,7 +13,7 @@ function fixture({ executor, allow = true, clock = () => 1000, workerId = "worke
     getJob() { return null; },
   };
   const manager = createRunManager({
-    storage, executor: runExecutor, workerId, clock, leaseTtlMs: 100,
+    mode: "test", storage, executor: runExecutor, workerId, clock, leaseTtlMs: 100,
     resolveActor: async (proof) => proof === "session-a" ? { id: "actor-a", active: true } : { id: "actor-b", active: true },
     authorizeTransition: authorizeTransition || (async ({ actorId, action, job }) => {
       calls.push({ kind: "authorize", actorId, action, jobId: job?.jobId || null });
@@ -207,4 +207,18 @@ test("persistent job records and public status never contain raw identity creden
   const visible = await f.manager.status("job-a", "session-a");
   assert.equal(Object.hasOwn(visible, "identityProof"), false);
   assert.equal(JSON.stringify(visible).includes("session-a"), false);
+});
+
+
+test("uncertain remains terminal across every lifecycle operation and recovery",async()=>{
+ const f=fixture({executor:{async execute(plan){return {jobId:plan.planId,status:"uncertain",error:"side_effect_unknown"};},async resume(){throw Error("must not resume");},cancel(){return {cancelled:false};},getJob(){return null;}}});
+ await create(f.manager);
+ assert.equal((await f.manager.start("job-a","session-a")).status,"uncertain");
+ assert.equal((await f.manager.cancel("job-a","session-a")).status,"uncertain");
+ assert.equal((await f.manager.recover("job-a","session-a")).status,"uncertain");
+ await assert.rejects(()=>f.manager.pause("job-a","session-a"),/job_not_paused_safe_state/);
+ await assert.rejects(()=>f.manager.resume("job-a","session-a"),/job_not_paused/);
+ await assert.rejects(()=>f.manager.retry("job-a","session-a"),/retry_limit_or_state/);
+ assert.equal((await f.manager.start("job-a","session-a")).status,"uncertain");
+ assert.equal(f.calls.filter(c=>c.kind==="execute"||c.kind==="resume").length,1);
 });
