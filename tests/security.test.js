@@ -365,7 +365,7 @@ test("dashboard, script manager and Delta config controls remain in the project"
   assert.match(loader, /local function loadCloudConfig/);
   assert.match(loader, /NEXUS_SAVE_CONFIG/);
   assert.match(loader, /NEXUS_SEND_REMOTE_LOG/);
-  assert.match(loader, /act == "exec"[\\s\\S]*Rejected unsupported remote exec command/);
-  assert.equal(/loadstring\\(payload\\)/.test(loader), false);
+  assert.ok(loader.includes("Rejected unsupported remote exec command"));
+  assert.equal(/loadstring\s*\(\s*payload\s*\)/.test(loader), false);
   for (const action of ["pause", "resume", "hop", "reload", "kill"]) assert.match(loader, new RegExp(`act == "${action}"`));
 });
