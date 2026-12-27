@@ -45,7 +45,10 @@ wrangler pages deploy public --project-name nexus-v7-studio
    - `NEXUS_PIN` = รหัสผ่านเข้าหน้าเว็บของคุณ (เช่น `123456`)
    - `DELTA_KEY` = คีย์ลับสำหรับ Delta ดึงสคริปต์ (เช่น `mysecret99`)
    - `RAW_KEY` = (แนะนำ) คีย์แยกสำหรับอ่านสคริปต์ `/raw/*` ถ้าไม่ตั้งจะใช้ `DELTA_KEY` แทน
-   - `GEMINI_API_KEY` = คีย์ Gemini API (ใส่เฉพาะถ้าต้องการใช้แท็บ AI)
+   - `DELTA_CONFIG_KEY` = (แนะนำเมื่อให้ Delta บันทึก Cloud Config) คีย์แยกที่อนุญาตเฉพาะ `POST /api/config/*`; ห้ามใช้ค่าเดียวกับ `DELTA_KEY`
+   - `GEMINI_API_KEY_1` ถึง `GEMINI_API_KEY_5` = Gemini Key Pool สูงสุด 5 คีย์ (ตั้งเฉพาะช่องที่มีคีย์จริง)
+   - `OPENAI_API_KEY` = (ไม่บังคับ) ใช้เป็น Provider สำรอง
+   - `GEMINI_API_KEY` = รองรับแบบเดิมเมื่อไม่ได้ตั้ง numbered keys
 4. **กด Retry Deployment 1 ครั้ง** ที่แท็บ Deployments เพื่อให้ค่าทั้งหมดมีผล!
 
 ---
@@ -53,8 +56,11 @@ wrangler pages deploy public --project-name nexus-v7-studio
 ## หมายเหตุความปลอดภัย
 - **ต้องตั้ง `NEXUS_PIN`** ไม่เช่นนั้น `/api/*` จะตอบ 503 ทั้งหมด
 - **แยก `RAW_KEY` กับ `DELTA_KEY`:** `RAW_KEY` อยู่ในคำสั่ง `loadstring` ใช้อ่านสคริปต์ ส่วน `DELTA_KEY` ใช้กับบอท ถ้าแยกแล้ว ให้ใส่ `RAW_KEY` ในช่องบนหน้าเว็บและใน `nexus-loader.lua` ด้วย
-- `DELTA_KEY` ทำได้แค่ `GET /api/cmd/*`, `POST /api/telemetry`, `GET /api/config/*` ดังนั้น `NEXUS_SAVE_CONFIG` และ `NEXUS_SEND_REMOTE_LOG` ในตัวโหลดจะใช้ไม่ได้แล้ว ให้ทำผ่านหน้าเว็บ
-- ⚠️ **คำสั่ง `exec` รันโค้ดอะไรก็ได้บนบอททุกตัวที่รับคำสั่ง** ใครได้ `NEXUS_PIN` ไปจะสั่งได้ ให้ใช้ PIN ที่ยาวและเดายาก (ไม่ใช่ `123456`) และห้ามแชร์
+- `DELTA_KEY` ใช้ได้เฉพาะ `GET /api/cmd/*`, `POST /api/telemetry`, `GET /api/config/*`; ไม่สามารถเขียน Cloud Config ได้
+- `DELTA_CONFIG_KEY` เป็นคีย์แยกที่ใช้ได้เฉพาะ `POST /api/config/*`; ตั้งค่าใน Cloudflare Secrets และส่งให้ Loader ผ่าน `getgenv().NEXUS_CONFIG_KEY` ขณะรัน ห้าม commit หรือเผยแพร่ค่านี้
+- Loader ใช้ `request()` ส่งคีย์ผ่าน Header เท่านั้น ไม่มี fallback ที่ใส่คีย์ใน URL; หากไม่มี `request()` จะปฏิเสธการเชื่อมต่อ
+- คำสั่ง `exec` ถูกปิดที่ API แล้ว ไม่มีการรองรับ Remote Code Execution
+- AI Key Pool แสดงเฉพาะสถานะคีย์ ไม่แสดงค่าคีย์; การตั้งค่า/เปลี่ยน Secrets ต้องทำใน Cloudflare Dashboard โดยเจ้าของบัญชี
 
 ---
 
