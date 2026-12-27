@@ -1,3 +1,5 @@
+import { nextScriptVersion, recordScriptVersion } from "../../lib/script-history.js";
+
 // NEXUS V7 AI Gateway with server-side Gemini key rotation.
 const SYSTEM_PROMPTS = {
   general:
@@ -175,9 +177,12 @@ export async function onRequestPost(context) {
     }
 
     let savedRawUrl = null;
+    let historySaved = null;
     if (autoSaveId && env.NEXUS_KV) {
       const match = answer.match(/```(?:lua|luau)?\n([\s\S]*?)```/i);
       const extractedCode = match ? match[1].trim() : answer;
+      const now = Date.now();
+      const version = await nextScriptVersion(env, autoSaveId, Number(previous?.version || 0));
       await env.NEXUS_KV.put(
         `script:${autoSaveId}`,
         JSON.stringify({
@@ -185,14 +190,21 @@ export async function onRequestPost(context) {
           title: `AI Generated: ${autoSaveId}`,
           placeId: previous?.placeId || "",
           code: extractedCode,
-          version: (previous?.version || 0) + 1,
-          updatedAt: Date.now(),
+          version,
+          updatedAt: now,
         })
       );
+      const history = await recordScriptVersion(
+        env, autoSaveId, version, extractedCode, "AI auto-save", now
+      );
+      historySaved = history.saved;
       savedRawUrl = `${new URL(request.url).origin}/raw/${autoSaveId}`;
     }
 
-    return Response.json({ ok: true, mode, provider, answer, savedRawUrl });
+    return Response.json({
+      ok: true, mode, provider, answer, savedRawUrl, historySaved,
+      warning: historySaved === false ? "AI script saved to KV, but D1 version history was not updated" : null,
+    });
   } catch {
     return Response.json({ ok: false, error: "AI providers are currently unavailable" }, { status: 502 });
   }
