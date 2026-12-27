@@ -118,3 +118,99 @@ test("successful handler side effect followed by audit failure is uncertain and 
   assert.equal(replay.status,"uncertain");
   assert.equal(handlerCalls,1);
 });
+
+
+import { createTrustedAuditLog } from "../lib/ai-core/audit-log.js";
+import { createRunManager, createMockRunStorage } from "../lib/ai-core/run-manager.js";
+
+function trustedAuditFixture() {
+  let ready=true, failAppend=false;
+  const events=[];
+  const storage={kind:"production",async healthCheck(){return ready;},
+    append(event){if(failAppend)throw Error("audit_write_failed");if(event.sequence!==events.length+1)throw Error("sequence_conflict");if(event.previousHash!==(events.length?events.at(-1).hash:"GENESIS"))throw Error("chain_conflict");events.push(structuredClone(event));return structuredClone(event);},
+    list(){return structuredClone(events);}};
+  return {audit:createTrustedAuditLog({storage,clock:()=>1000}),setReady(v){ready=v;},setFailAppend(v){failAppend=v;},events};
+}
+const approvalBinding={actorId:"actor-1",jobId:"job-approval",action:"write",resourceType:"document",resourceId:"doc-1",taskId:"job-approval:step-1"};
+function executionFixture(auditLog) {
+  const registry=createToolRegistry();
+  registry.registerTool({name:"mock.write",description:"Mock side effect",inputSchema:{type:"object",properties:{resourceId:{type:"string"}},required:["resourceId"],additionalProperties:false},permission:"doc.write",riskLevel:"low",enabled:true});
+  let calls=0;
+  const executor=createExecutor({mode:"execution",toolRegistry:registry,
+    permissionEngine:{authorize:async()=>({decision:"allow",actorId:"actor-1",permission:"doc.write",riskLevel:"low",action:"write",resource:{type:"document",id:"doc-1"}})},
+    handlers:new Map([["mock.write",async()=>{calls++;return {ok:true};}]]),
+    resolveAuthorization:async()=>({action:"write",resource:{type:"document",id:"doc-1"}}),auditLog});
+  const plan=createPlan({planId:"job-exec",goal:"mock side effect",steps:[{id:"step-1",tool:"mock.write",input:{resourceId:"doc-1"}}]});
+  return {executor,plan,calls:()=>calls};
+}
+function executionApproval(auditLog) {
+  return createApprovalEngine({mode:"execution",storage:createMockApprovalStorage(),auditLog,
+    resolveActor:async()=>({id:"approver-1",active:true}),authorizeApproval:async()=>true,clock:()=>1000});
+}
+
+test("Execution Mode rejects missing or untrusted Audit Adapters",()=>{
+  assert.throws(()=>createExecutor({}),/Trusted Audit Adapter/);
+  assert.throws(()=>executionApproval(null),/Trusted Audit Adapter/);
+  assert.throws(()=>executionApproval({append:async()=>{}}),/Trusted Audit Adapter/);
+  assert.throws(()=>createTrustedAuditLog({storage:createMockAuditStorage()}),/production Audit Storage/);
+});
+
+test("Execution Mode fails closed on Audit readiness failure before Handler",async()=>{
+  const f=trustedAuditFixture();f.setReady(false);
+  const {executor,plan,calls}=executionFixture(f.audit);
+  const result=await executor.execute(plan,{identityProof:"trusted-session"});
+  assert.equal(result.status,"failed");assert.equal(result.error,"trusted_audit_unavailable");
+  assert.equal(calls(),0);assert.equal(f.events.length,0);
+});
+
+test("Execution Mode fails closed on Audit append failure before Handler",async()=>{
+  const f=trustedAuditFixture();f.setFailAppend(true);
+  const {executor,plan,calls}=executionFixture(f.audit);
+  const result=await executor.execute(plan,{identityProof:"trusted-session"});
+  assert.equal(result.status,"failed");assert.equal(calls(),0);
+});
+
+test("Approval approve and consume require a healthy Trusted Audit Adapter",async()=>{
+  const f=trustedAuditFixture(),engine=executionApproval(f.audit);
+  const request=await engine.requestApproval(approvalBinding);
+  f.setReady(false);
+  await assert.rejects(()=>engine.approve(request.approvalId,"approver-proof"),/trusted_audit_unavailable/);
+  assert.equal(engine.get(request.approvalId).status,"pending");
+  f.setReady(true);await engine.approve(request.approvalId,"approver-proof");
+  f.setReady(false);
+  await assert.rejects(()=>engine.consumeApproval({approvalId:request.approvalId},approvalBinding),/trusted_audit_unavailable/);
+  assert.equal(engine.get(request.approvalId).status,"approved");
+});
+
+test("Mock/Test Mode remains explicit and supports unit-test execution",async()=>{
+  const registry=createToolRegistry();
+  registry.registerTool({name:"mock.write",description:"Mock",inputSchema:{type:"object",properties:{resourceId:{type:"string"}},required:["resourceId"]},permission:"doc.write",riskLevel:"low",enabled:true});
+  let calls=0;
+  const executor=createExecutor({mode:"test",toolRegistry:registry,
+    permissionEngine:{authorize:async()=>({decision:"allow",actorId:"actor-1",permission:"doc.write",riskLevel:"low",action:"write",resource:{type:"document",id:"doc-1"}})},
+    handlers:new Map([["mock.write",async()=>{calls++;}]]),
+    resolveAuthorization:async()=>({action:"write",resource:{type:"document",id:"doc-1"}})});
+  const plan=createPlan({planId:"test-mode",goal:"mock",steps:[{id:"step-1",tool:"mock.write",input:{resourceId:"doc-1"}}]});
+  assert.equal((await executor.execute(plan,{identityProof:"test-session"})).status,"completed");
+  assert.equal(calls,1);
+  const approvals=createApprovalEngine({mode:"test",storage:createMockApprovalStorage(),
+    resolveActor:async()=>({id:"approver",active:true}),authorizeApproval:async()=>true});
+  const item=await approvals.requestApproval(approvalBinding);
+  assert.equal((await approvals.approve(item.approvalId,"proof")).status,"approved");
+});
+
+test("uncertain is terminal and cannot be retried or executed again by Run Manager",async()=>{
+  let calls=0;
+  const executor={async execute(plan){calls++;return {jobId:plan.planId,status:"uncertain",error:"side_effect_succeeded_audit_failed"};},
+    async resume(){throw Error("uncertain job must not resume");},cancel(){return {cancelled:false};},getJob(){return null;}};
+  const manager=createRunManager({storage:createMockRunStorage(),executor,workerId:"uncertain-worker",
+    resolveActor:async()=>({id:"actor-1",active:true}),authorizeTransition:async()=>true,retrySafetyResolver:async()=>true});
+  await manager.create({jobId:"uncertain-job",idempotencyKey:"uncertain-key",identityProof:"proof",
+    plan:{goal:"uncertain side effect",steps:[{id:"step-1",tool:"mock.write",input:{}}]}});
+  const started=await manager.start("uncertain-job","proof");
+  assert.equal(started.status,"uncertain");
+  await assert.rejects(()=>manager.retry("uncertain-job","proof"),/retry_limit_or_state/);
+  await assert.rejects(()=>manager.resume("uncertain-job","proof"),/job_not_paused/);
+  assert.equal((await manager.start("uncertain-job","proof")).status,"uncertain");
+  assert.equal(calls,1);
+});
