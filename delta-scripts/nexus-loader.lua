@@ -79,7 +79,7 @@ end
 getgenv().NEXUS_SAVE_CONFIG = function(tbl)
     getgenv().NEXUS_STATE.Config = tbl
     if NEXUS.CONFIG_KEY == "" then
-        warn("[NEXUS] Cloud config write disabled: set NEXUS_CONFIG_KEY in executor runtime and DELTA_CONFIG_KEY in Cloudflare.")
+        warn("[NEXUS] Cloud config write disabled: set NEXUS_CONFIG_KEY at runtime and DELTA_CONFIG_KEY_<USER_ID> in Cloudflare.")
         return false, "config_key_not_set"
     end
     return nexusRequest("POST", "/api/config/" .. tostring(LP.UserId), { config = tbl }, NEXUS.CONFIG_KEY)
