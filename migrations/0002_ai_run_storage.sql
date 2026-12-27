@@ -11,6 +11,7 @@ CREATE TABLE IF NOT EXISTS ai_jobs (
   goal TEXT NOT NULL,
   plan_json TEXT NOT NULL,
   result_json TEXT,
+  pending_approval INTEGER NOT NULL DEFAULT 0 CHECK (pending_approval IN (0,1)),
   error_code TEXT,
   error_message TEXT,
   attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),
