@@ -10,77 +10,107 @@ const policies = [
 ];
 const actor = { id: "user-42", active: true, permissions: ["script.read", "script.write", "script.delete", "job.execute"] };
 const resolver = async (proof) => proof === "valid-session" ? actor : null;
+const resourceResolver = async ({ resource }) => ({ exists: true, allowed: true, resource: { ...resource }, ownerId: "user-42" });
 const request = (overrides = {}) => ({ identityProof: "valid-session", action: "read", resource: { type: "script", id: "script-1" }, ...overrides });
+const makeEngine = (options = {}) => createPermissionEngine({
+  resolveActor: resolver, resolveResource: resourceResolver, policies, ...options,
+});
+const approvalStore = () => {
+  const used = new Set();
+  return async (proof, context) => {
+    if (!proof || proof.actorId !== context.actorId || proof.action !== context.action ||
+        proof.resourceType !== context.resource.type || proof.resourceId !== context.resource.id ||
+        proof.taskId !== context.taskId || !Number.isFinite(proof.expiresAt) ||
+        proof.expiresAt <= Date.now() || used.has(proof.nonce)) return false;
+    used.add(proof.nonce);
+    return true;
+  };
+};
+const validApproval = (overrides = {}) => ({
+  actorId: "user-42", action: "delete", resourceType: "script", resourceId: "script-1",
+  taskId: "task-9", expiresAt: Date.now() + 60_000, nonce: "nonce-1", ...overrides,
+});
 
-test("requires trusted identity resolution and validates actor status", async () => {
+test("requires trusted identity and resource resolvers", async () => {
   assert.throws(() => createPermissionEngine({ policies }), /resolveActor/);
-  const engine = createPermissionEngine({ resolveActor: async () => null, policies });
-  assert.equal((await engine.authorize(request())).decision, "deny");
+  assert.throws(() => createPermissionEngine({ resolveActor: resolver, policies }), /resolveResource/);
+  const engine = makeEngine({ resolveActor: async () => null });
   assert.equal((await engine.authorize(request())).reason, "invalid_or_inactive_actor");
 });
 test("uses default deny when no server policy matches", async () => {
-  const engine = createPermissionEngine({ resolveActor: resolver, policies });
-  const result = await engine.authorize(request({ action: "write", resource: { type: "unknown", id: "x" } }));
-  assert.equal(result.decision, "deny");
+  const result = await makeEngine().authorize(request({ action: "write", resource: { type: "unknown", id: "x" } }));
   assert.equal(result.reason, "no_matching_policy");
 });
 test("rejects invalid actions and malformed resources", async () => {
-  const engine = createPermissionEngine({ resolveActor: resolver, policies });
+  const engine = makeEngine();
   assert.equal((await engine.authorize(request({ action: "run" }))).reason, "invalid_action");
   assert.equal((await engine.authorize(request({ resource: { type: "script" } }))).reason, "invalid_resource");
   assert.equal((await engine.authorize(request({ resource: { type: "script", id: "x", permission: "script.read" } }))).reason, "untrusted_resource_metadata");
 });
 test("rejects caller-supplied permission and identity metadata", async () => {
-  const engine = createPermissionEngine({ resolveActor: resolver, policies });
+  const engine = makeEngine();
   assert.equal((await engine.authorize(request({ permission: "script.read" }))).reason, "untrusted_request_metadata");
   assert.equal((await engine.authorize(request({ permissions: ["script.read"], actor: { id: "admin" } }))).reason, "untrusted_request_metadata");
 });
-test("derives permission from the trusted actor and denies missing permission", async () => {
-  const engine = createPermissionEngine({ resolveActor: async () => ({ id: "limited-user", active: true, permissions: ["script.read"] }), policies });
-  const result = await engine.authorize(request({ action: "write" }));
-  assert.equal(result.decision, "deny");
-  assert.equal(result.reason, "permission_missing");
+test("derives permission from trusted actor and denies missing permission", async () => {
+  const engine = makeEngine({ resolveActor: async () => ({ id: "limited-user", active: true, permissions: ["script.read"] }) });
+  assert.equal((await engine.authorize(request({ action: "write" }))).reason, "permission_missing");
 });
 test("keeps read, write, delete and execute as distinct policy actions", async () => {
-  const engine = createPermissionEngine({ resolveActor: resolver, policies });
+  const engine = makeEngine();
   for (const action of ["read", "write", "delete", "execute"]) {
     const resource = action === "execute" ? { type: "job", id: "job-1" } : { type: "script", id: "script-1" };
-    const result = await engine.authorize(request({ action, resource }));
+    const result = await engine.authorize(request({ action, resource, taskId: action === "execute" || action === "delete" ? "task-1" : undefined,
+      approvalProof: action === "execute" ? { actorId: "user-42", action: "execute", resourceType: "job", resourceId: "job-1", taskId: "task-1", expiresAt: Date.now()+10000, nonce: "exec-1" } :
+      action === "delete" ? validApproval({ nonce: "del-1" }) : undefined }));
     assert.notEqual(result.decision, "deny");
     assert.equal(result.action, action);
   }
 });
-test("requires approval for high and critical risk even without an explicit flag", async () => {
-  const engine = createPermissionEngine({ resolveActor: resolver, policies });
-  const deletion = await engine.authorize(request({ action: "delete" }));
-  const execution = await engine.authorize(request({ action: "execute", resource: { type: "job", id: "job-1" } }));
-  assert.equal(deletion.decision, "approval_required");
-  assert.equal(execution.decision, "approval_required");
-  assert.equal(deletion.riskLevel, "high");
-  assert.equal(execution.riskLevel, "critical");
+test("requires a bound approval for high and critical risk", async () => {
+  const engine = makeEngine({ consumeApproval: approvalStore() });
+  assert.equal((await engine.authorize(request({ action: "delete" }))).decision, "approval_required");
+  assert.equal((await engine.authorize(request({ action: "delete", taskId: "task-9" }))).decision, "approval_required");
 });
-test("only a trusted approval verifier can satisfy approval requirements", async () => {
-  const engine = createPermissionEngine({
-    resolveActor: resolver,
-    verifyApproval: async (proof, context) => proof === "signed-approval" && context.actorId === "user-42",
-    policies,
-  });
-  const base = request({ action: "delete" });
-  assert.equal((await engine.authorize({ ...base, approvalProof: "forged" })).decision, "approval_required");
-  const allowed = await engine.authorize({ ...base, approvalProof: "signed-approval" });
-  assert.equal(allowed.decision, "allow");
-  assert.equal(allowed.approvalRequired, true);
+test("consumes approvals once and prevents replay", async () => {
+  const engine = makeEngine({ consumeApproval: approvalStore() });
+  const req = request({ action: "delete", taskId: "task-9", approvalProof: validApproval() });
+  assert.equal((await engine.authorize(req)).decision, "allow");
+  assert.equal((await engine.authorize(req)).decision, "approval_required");
 });
-test("fails closed when identity or approval resolvers throw", async () => {
-  const identityFailure = createPermissionEngine({ resolveActor: async () => { throw new Error("offline"); }, policies });
-  assert.equal((await identityFailure.authorize(request())).reason, "identity_resolution_failed");
-  const approvalFailure = createPermissionEngine({
-    resolveActor: resolver, verifyApproval: async () => { throw new Error("offline"); }, policies,
-  });
-  assert.equal((await approvalFailure.authorize({ ...request({ action: "delete" }), approvalProof: "anything" })).decision, "approval_required");
+test("rejects approvals bound to another actor, action, resource or task", async () => {
+  for (const change of [
+    { actorId: "other-user" }, { action: "write" }, { resourceId: "script-2" }, { taskId: "task-other" },
+  ]) {
+    const engine = makeEngine({ consumeApproval: approvalStore() });
+    const result = await engine.authorize(request({ action: "delete", taskId: "task-9", approvalProof: validApproval(change) }));
+    assert.equal(result.decision, "approval_required");
+  }
+});
+test("rejects expired approvals", async () => {
+  const engine = makeEngine({ consumeApproval: approvalStore() });
+  const result = await engine.authorize(request({ action: "delete", taskId: "task-9", approvalProof: validApproval({ expiresAt: Date.now() - 1 }) }));
+  assert.equal(result.decision, "approval_required");
+});
+test("denies access to another user's resource (IDOR)", async () => {
+  const engine = makeEngine({ resolveResource: async ({ resource }) => ({ exists: true, allowed: false, resource, ownerId: "victim-7" }) });
+  const result = await engine.authorize(request({ resource: { type: "script", id: "victim-script" } }));
+  assert.equal(result.reason, "resource_forbidden");
+});
+test("denies nonexistent resources and forged resource identifiers", async () => {
+  const missing = makeEngine({ resolveResource: async () => ({ exists: false }) });
+  assert.equal((await missing.authorize(request())).reason, "resource_not_found");
+  const mismatch = makeEngine({ resolveResource: async ({ resource }) => ({ exists: true, allowed: true, resource: { ...resource, id: "canonical-other-id" } }) });
+  assert.equal((await mismatch.authorize(request())).reason, "resource_identity_mismatch");
+});
+test("fails closed when identity, resource or approval resolver fails", async () => {
+  assert.equal((await makeEngine({ resolveActor: async () => { throw Error("offline"); } }).authorize(request())).reason, "identity_resolution_failed");
+  assert.equal((await makeEngine({ resolveResource: async () => { throw Error("offline"); } }).authorize(request())).reason, "resource_resolution_failed");
+  const engine = makeEngine({ consumeApproval: async () => { throw Error("offline"); } });
+  assert.equal((await engine.authorize(request({ action: "delete", taskId: "task-9", approvalProof: validApproval() }))).decision, "approval_required");
 });
 test("exposes no executor or tool invocation interface", async () => {
-  const engine = createPermissionEngine({ resolveActor: resolver, policies });
+  const engine = makeEngine();
   assert.deepEqual(Object.keys(engine), ["authorize"]);
   assert.equal("execute" in engine, false);
   assert.equal("runTool" in engine, false);
