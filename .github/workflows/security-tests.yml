@@ -1,7 +1,7 @@
 name: Security regression tests
 on:
   push:
-    branches: ["security/**"]
+    branches: ["security/**", "feature/**"]
   pull_request:
     branches: ["main"]
 jobs:
