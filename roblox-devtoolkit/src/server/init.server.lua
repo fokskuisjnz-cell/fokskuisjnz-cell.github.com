@@ -19,6 +19,9 @@ if Config.BuildTestArena then
 	require(script.Arena).build()
 end
 
+local Web = require(script.Web)
+local WebConfig = require(script.WebConfig)
+
 local handlers = {}
 for _, name in ipairs({ "Movement", "Teleport", "Combat", "Automation", "Persistence" }) do
 	for action, fn in pairs(require(script[name]).actions) do
@@ -69,8 +72,30 @@ remote.OnServerInvoke = function(player, action, payload)
 		warn(("[DevToolkit] %s by %s: %s"):format(action, player.Name, tostring(result)))
 		return { ok = false, error = (tostring(result):gsub("^.-:%d+: ", "")) }
 	end
+	if action == "Auto.run" then
+		local failed = 0
+		for _, line in ipairs(result) do
+			if line:find("ไม่ผ่าน", 1, true) == 1 then
+				failed += 1
+			end
+		end
+		-- เว็บตัด note ที่ 300 ไบต์ จึงส่งสรุปสั้น ๆ
+		Web.report(player, failed == 0 and "TEST PASS" or "TEST FAIL",
+			("%s: ผ่าน %d/%d"):format(tostring(payload.name), #result - failed, #result))
+	end
 	return { ok = true, data = result }
 end
+
+task.spawn(function()
+	while Web.enabled() do
+		for _, player in ipairs(Players:GetPlayers()) do
+			if authorized(player) then
+				Web.report(player, "STUDIO", "DevToolkit ออนไลน์")
+			end
+		end
+		task.wait(WebConfig.Heartbeat)
+	end
+end)
 
 local function onPlayer(player)
 	if authorized(player) then

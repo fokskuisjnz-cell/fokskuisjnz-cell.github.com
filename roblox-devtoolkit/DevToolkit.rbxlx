@@ -1,13 +1,19 @@
 <roblox version="4">
-  <Item class="ReplicatedStorage" referent="0">
+  <Item class="HttpService" referent="0">
+    <Properties>
+      <string name="Name">HttpService</string>
+      <bool name="HttpEnabled">true</bool>
+    </Properties>
+  </Item>
+  <Item class="ReplicatedStorage" referent="1">
     <Properties>
       <string name="Name">ReplicatedStorage</string>
     </Properties>
-    <Item class="Folder" referent="1">
+    <Item class="Folder" referent="2">
       <Properties>
         <string name="Name">DevToolkit</string>
       </Properties>
-      <Item class="ModuleScript" referent="2">
+      <Item class="ModuleScript" referent="3">
         <Properties>
           <string name="Name">Config</string>
           <string name="Source"><![CDATA[return {
@@ -23,7 +29,7 @@
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="3">
+      <Item class="ModuleScript" referent="4">
         <Properties>
           <string name="Name">RateLimiter</string>
           <string name="Source"><![CDATA[local RateLimiter = {}
@@ -56,7 +62,7 @@ return RateLimiter
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="4">
+      <Item class="ModuleScript" referent="5">
         <Properties>
           <string name="Name">Settings</string>
           <string name="Source"><![CDATA[-- ค่าตั้งต้นและการตรวจสอบ ใช้ร่วมกันทั้ง client และ server
@@ -111,11 +117,11 @@ return Settings
       </Item>
     </Item>
   </Item>
-  <Item class="ServerScriptService" referent="5">
+  <Item class="ServerScriptService" referent="6">
     <Properties>
       <string name="Name">ServerScriptService</string>
     </Properties>
-    <Item class="Script" referent="6">
+    <Item class="Script" referent="7">
       <Properties>
         <string name="Name">DevToolkitServer</string>
         <token name="RunContext">0</token>
@@ -139,6 +145,9 @@ end
 if Config.BuildTestArena then
 	require(script.Arena).build()
 end
+
+local Web = require(script.Web)
+local WebConfig = require(script.WebConfig)
 
 local handlers = {}
 for _, name in ipairs({ "Movement", "Teleport", "Combat", "Automation", "Persistence" }) do
@@ -190,8 +199,30 @@ remote.OnServerInvoke = function(player, action, payload)
 		warn(("[DevToolkit] %s by %s: %s"):format(action, player.Name, tostring(result)))
 		return { ok = false, error = (tostring(result):gsub("^.-:%d+: ", "")) }
 	end
+	if action == "Auto.run" then
+		local failed = 0
+		for _, line in ipairs(result) do
+			if line:find("ไม่ผ่าน", 1, true) == 1 then
+				failed += 1
+			end
+		end
+		-- เว็บตัด note ที่ 300 ไบต์ จึงส่งสรุปสั้น ๆ
+		Web.report(player, failed == 0 and "TEST PASS" or "TEST FAIL",
+			("%s: ผ่าน %d/%d"):format(tostring(payload.name), #result - failed, #result))
+	end
 	return { ok = true, data = result }
 end
+
+task.spawn(function()
+	while Web.enabled() do
+		for _, player in ipairs(Players:GetPlayers()) do
+			if authorized(player) then
+				Web.report(player, "STUDIO", "DevToolkit ออนไลน์")
+			end
+		end
+		task.wait(WebConfig.Heartbeat)
+	end
+end)
 
 local function onPlayer(player)
 	if authorized(player) then
@@ -215,7 +246,7 @@ Players.PlayerRemoving:Connect(function(player)
 end)
 ]]></string>
       </Properties>
-      <Item class="ModuleScript" referent="7">
+      <Item class="ModuleScript" referent="8">
         <Properties>
           <string name="Name">Arena</string>
           <string name="Source"><![CDATA[local CollectionService = game:GetService("CollectionService")
@@ -278,7 +309,7 @@ return Arena
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="8">
+      <Item class="ModuleScript" referent="9">
         <Properties>
           <string name="Name">Automation</string>
           <string name="Source"><![CDATA[-- การทดสอบอัตโนมัติในแมพทดสอบ ใช้กระเป๋าจำลอง ไม่แตะระบบเงิน/ไอเทมจริงของเกม
@@ -405,7 +436,7 @@ return Automation
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="9">
+      <Item class="ModuleScript" referent="10">
         <Properties>
           <string name="Name">Combat</string>
           <string name="Source"><![CDATA[local CollectionService = game:GetService("CollectionService")
@@ -505,7 +536,7 @@ return Combat
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="10">
+      <Item class="ModuleScript" referent="11">
         <Properties>
           <string name="Name">Movement</string>
           <string name="Source"><![CDATA[local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -577,7 +608,7 @@ return Movement
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="11">
+      <Item class="ModuleScript" referent="12">
         <Properties>
           <string name="Name">Persistence</string>
           <string name="Source"><![CDATA[local DataStoreService = game:GetService("DataStoreService")
@@ -618,7 +649,7 @@ return Persistence
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="12">
+      <Item class="ModuleScript" referent="13">
         <Properties>
           <string name="Name">Teleport</string>
           <string name="Source"><![CDATA[local CollectionService = game:GetService("CollectionService")
@@ -752,17 +783,73 @@ return Teleport
 ]]></string>
         </Properties>
       </Item>
+      <Item class="ModuleScript" referent="14">
+        <Properties>
+          <string name="Name">Web</string>
+          <string name="Source"><![CDATA[-- ส่งสถานะและผลทดสอบไปแสดงในแท็บ "คุมบอท C2 & Log สด" ของเว็บ NEXUS (ส่งอย่างเดียว ไม่รับคำสั่ง)
+local HttpService = game:GetService("HttpService")
+local WebConfig = require(script.Parent.WebConfig)
+
+local Web = {}
+local warned = false
+
+function Web.enabled()
+	return WebConfig.Key ~= ""
+end
+
+function Web.report(player, status, note)
+	if not Web.enabled() then
+		return
+	end
+	task.spawn(function()
+		local ok, res = pcall(HttpService.RequestAsync, HttpService, {
+			Url = WebConfig.Url .. "/api/telemetry",
+			Method = "POST",
+			Headers = { ["Content-Type"] = "application/json", ["X-Nexus-Key"] = WebConfig.Key },
+			Body = HttpService:JSONEncode({
+				botId = "studio_" .. player.UserId,
+				player = player.Name,
+				placeId = tostring(game.PlaceId),
+				status = status,
+				fps = math.floor(workspace:GetRealPhysicsFPS()),
+				note = note,
+			}),
+		})
+		if (not ok or not res.Success) and not warned then
+			warned = true -- เตือนครั้งเดียว ไม่ให้ Output ท่วม
+			warn("[DevToolkit] ส่งข้อมูลขึ้นเว็บไม่ได้: " .. tostring(ok and res.StatusCode or res))
+		end
+	end)
+end
+
+return Web
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="15">
+        <Properties>
+          <string name="Name">WebConfig</string>
+          <string name="Source"><![CDATA[-- ใส่ DELTA_KEY ใน Studio เท่านั้น ห้าม commit ค่าจริงขึ้น GitHub
+-- ไฟล์นี้อยู่ใน ServerScriptService ผู้เล่นมองไม่เห็น
+return {
+	Url = "https://nexus-v7-studio.pages.dev",
+	Key = "", -- ว่าง = ไม่ส่งข้อมูลขึ้นเว็บ
+	Heartbeat = 30,
+}
+]]></string>
+        </Properties>
+      </Item>
     </Item>
   </Item>
-  <Item class="StarterPlayer" referent="13">
+  <Item class="StarterPlayer" referent="16">
     <Properties>
       <string name="Name">StarterPlayer</string>
     </Properties>
-    <Item class="StarterPlayerScripts" referent="14">
+    <Item class="StarterPlayerScripts" referent="17">
       <Properties>
         <string name="Name">StarterPlayerScripts</string>
       </Properties>
-      <Item class="LocalScript" referent="15">
+      <Item class="LocalScript" referent="18">
         <Properties>
           <string name="Name">DevToolkitClient</string>
           <string name="Source"><![CDATA[local CollectionService = game:GetService("CollectionService")
@@ -1128,7 +1215,7 @@ if ok then
 end
 ]]></string>
         </Properties>
-        <Item class="ModuleScript" referent="16">
+        <Item class="ModuleScript" referent="19">
           <Properties>
             <string name="Name">Movement</string>
             <string name="Source"><![CDATA[local Players = game:GetService("Players")
@@ -1270,7 +1357,7 @@ return Movement
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="17">
+        <Item class="ModuleScript" referent="20">
           <Properties>
             <string name="Name">UI</string>
             <string name="Source"><![CDATA[local Players = game:GetService("Players")
@@ -1582,7 +1669,7 @@ return UI
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="18">
+        <Item class="ModuleScript" referent="21">
           <Properties>
             <string name="Name">Visuals</string>
             <string name="Source"><![CDATA[local CollectionService = game:GetService("CollectionService")
@@ -1749,12 +1836,12 @@ return Visuals
       </Item>
     </Item>
   </Item>
-  <Item class="Workspace" referent="19">
+  <Item class="Workspace" referent="22">
     <Properties>
       <string name="Name">Workspace</string>
       <bool name="NeedsPivotMigration">false</bool>
     </Properties>
-    <Item class="SpawnLocation" referent="20">
+    <Item class="SpawnLocation" referent="23">
       <Properties>
         <string name="Name">TestSpawn</string>
         <bool name="Anchored">true</bool>

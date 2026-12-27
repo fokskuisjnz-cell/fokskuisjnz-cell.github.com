@@ -25,6 +25,13 @@
 - แท็บตั้งค่ามี "ดูประวัติคำสั่ง" 30 รายการล่าสุด
 - ทดสอบฝั่งเซิร์ฟเวอร์นอก Studio: `python3 tests/build.py && luau tests/run.luau`
 
+## แสดงผลบนเว็บ NEXUS
+1. ใน Studio เปิด `ServerScriptService/DevToolkitServer/WebConfig` แล้วใส่ `DELTA_KEY` ในช่อง `Key`
+2. เกมเดิมของคุณ: เปิด Game Settings → Security → Allow HTTP Requests (ไฟล์ `.rbxlx` เปิดไว้ให้แล้ว)
+3. กด Play แล้วเปิดเว็บ แท็บ "คุมบอท C2 & Log สด" กดอัปเดตสถานะ
+
+ส่งข้อมูลทางเดียว ปุ่มสั่งบอทบนเว็บไม่มีผลกับ DevToolkit ถ้าแชร์ไฟล์เกมให้คนอื่น ให้ลบคีย์ก่อน
+
 ## ความปลอดภัย
 - ในเกมที่เผยแพร่จะปิดทั้งหมด ถ้าจะเปิด ตั้ง `EnableInLiveServers = true` และใส่ `AuthorizedUserIds`
 - เซิร์ฟเวอร์ตรวจสิทธิ์ ความถี่ และค่าทุกคำขอ โจมตีได้เฉพาะหุ่นที่ติดแท็ก

@@ -19,6 +19,11 @@
         }
       }
     },
+    "HttpService": {
+      "$properties": {
+        "HttpEnabled": true
+      }
+    },
     "Workspace": {
       "TestSpawn": {
         "$className": "SpawnLocation",
