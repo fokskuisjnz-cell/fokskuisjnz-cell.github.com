@@ -1,0 +1,538 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#090a0d">
+  <meta name="description" content="NEXUS V7 OBSIDIAN ELITE — แผงควบคุมตัวอย่างสำหรับเครื่องมือพัฒนา Roblox Experience ที่ได้รับอนุญาต">
+  <title>NEXUS V7 — OBSIDIAN ELITE</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #090a0d;
+      --panel: rgba(17, 18, 22, .96);
+      --panel-soft: #1a1b20;
+      --panel-deep: #101115;
+      --line: rgba(198, 166, 105, .22);
+      --gold: #c6a669;
+      --gold-bright: #ead4a4;
+      --text: #f2efe8;
+      --muted: #96928a;
+      --green: #83c49b;
+      --red: #e58a82;
+      --shadow: 0 24px 70px rgba(0,0,0,.6), 0 0 32px rgba(198,166,105,.08);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    html, body { min-height: 100%; }
+    body {
+      margin: 0;
+      color: var(--text);
+      background:
+        radial-gradient(ellipse at 75% 12%, rgba(127,99,53,.16), transparent 38%),
+        radial-gradient(ellipse at 18% 82%, rgba(68,62,51,.13), transparent 42%),
+        linear-gradient(145deg, #090a0d, #111217 52%, #08090b);
+    }
+    button, input, select { font: inherit; }
+    button { -webkit-tap-highlight-color: transparent; }
+    .stage {
+      min-height: 100vh;
+      padding: 34px 22px;
+      display: grid;
+      place-items: center;
+    }
+    .intro {
+      width: min(540px, 100%);
+      text-align: center;
+      padding: 28px;
+      border: 1px solid rgba(198,166,105,.13);
+      border-radius: 24px;
+      background: linear-gradient(145deg, rgba(26,27,32,.68), rgba(12,13,16,.6));
+      box-shadow: 0 30px 100px rgba(0,0,0,.24);
+    }
+    .intro-mark {
+      width: 58px; height: 58px; margin: 0 auto 18px;
+      display: grid; place-items: center; border-radius: 18px;
+      color: #17130c; font-size: 25px; font-weight: 900;
+      background: linear-gradient(145deg, #f1ddb2, #9d7842);
+      box-shadow: 0 8px 32px rgba(198,166,105,.18);
+    }
+    .eyebrow { color: var(--gold); font-size: 10px; letter-spacing: .22em; font-weight: 800; }
+    .intro h1 { margin: 9px 0 8px; font-size: clamp(24px, 5vw, 34px); letter-spacing: .04em; }
+    .intro p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.8; }
+    .intro-note {
+      margin-top: 20px; padding: 10px 12px; border-radius: 12px;
+      color: #c8c0b0; background: rgba(198,166,105,.07);
+      border: 1px solid rgba(198,166,105,.13); font-size: 11px;
+    }
+    .dock {
+      position: fixed;
+      right: max(16px, env(safe-area-inset-right));
+      bottom: max(16px, env(safe-area-inset-bottom));
+      z-index: 1000;
+      width: min(292px, calc(100vw - 24px));
+      touch-action: pan-y;
+    }
+    .panel {
+      width: 100%;
+      overflow: hidden;
+      border: 1px solid rgba(218,190,137,.34);
+      border-radius: 19px;
+      background: var(--panel);
+      box-shadow: var(--shadow);
+      -webkit-backdrop-filter: blur(22px);
+      backdrop-filter: blur(22px);
+      animation: panel-in .22s ease-out;
+    }
+    @keyframes panel-in { from { opacity: 0; transform: translateY(8px) scale(.985); } to { opacity: 1; transform: none; } }
+    .panel-head {
+      min-height: 58px; padding: 11px 12px;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      border-bottom: 1px solid var(--line);
+      background: linear-gradient(110deg, rgba(198,166,105,.12), rgba(255,255,255,.015) 62%);
+      cursor: grab; user-select: none; touch-action: none;
+    }
+    .panel-head:active { cursor: grabbing; }
+    .brand { display: flex; align-items: center; gap: 9px; min-width: 0; }
+    .brand-mark {
+      width: 34px; height: 34px; flex: 0 0 34px;
+      display: grid; place-items: center; border-radius: 11px;
+      color: #17130c; font-weight: 950; font-size: 16px;
+      background: linear-gradient(145deg, #f0d9a9, #9a7846);
+      box-shadow: inset 0 1px 0 rgba(255,255,255,.45), 0 4px 16px rgba(198,166,105,.16);
+    }
+    .brand-copy { min-width: 0; }
+    .brand-name { font-size: 12px; font-weight: 850; letter-spacing: .1em; white-space: nowrap; }
+    .brand-edition { margin-top: 3px; color: var(--gold); font-size: 8px; letter-spacing: .16em; font-weight: 800; }
+    .head-actions { display: flex; align-items: center; gap: 6px; }
+    .mini-status {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 5px 7px; border: 1px solid rgba(131,196,155,.2);
+      border-radius: 999px; color: var(--green); font-size: 8px; font-weight: 800;
+      letter-spacing: .06em; white-space: nowrap;
+    }
+    .status-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--green); box-shadow: 0 0 8px rgba(131,196,155,.8); }
+    .icon-btn {
+      width: 27px; height: 27px; display: grid; place-items: center;
+      color: #b9b2a4; background: rgba(255,255,255,.045);
+      border: 1px solid rgba(255,255,255,.075); border-radius: 8px;
+      cursor: pointer; font-size: 13px; line-height: 1;
+    }
+    .icon-btn:hover { color: var(--gold-bright); border-color: var(--line); }
+    .tabs {
+      display: grid; grid-template-columns: repeat(5, minmax(0,1fr)); gap: 4px;
+      padding: 8px 9px 7px; background: rgba(0,0,0,.16);
+      border-bottom: 1px solid rgba(255,255,255,.045);
+    }
+    .tab {
+      min-width: 0; padding: 7px 2px 6px; display: grid; gap: 4px; place-items: center;
+      color: #8f8b83; background: transparent; border: 1px solid transparent;
+      border-radius: 10px; cursor: pointer; font-size: 8px; font-weight: 700;
+    }
+    .tab .glyph { font-size: 13px; line-height: 1; color: #aaa18f; }
+    .tab[aria-selected="true"] {
+      color: var(--gold-bright); background: rgba(198,166,105,.105);
+      border-color: rgba(198,166,105,.2);
+    }
+    .tab[aria-selected="true"] .glyph { color: var(--gold-bright); }
+    .panel-body {
+      max-height: min(490px, calc(100vh - 190px));
+      overflow: auto; overscroll-behavior: contain;
+      padding: 12px;
+      scrollbar-width: thin; scrollbar-color: rgba(198,166,105,.25) transparent;
+    }
+    .pane { display: none; }
+    .pane.active { display: block; }
+    .section-title { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 0 0 10px; }
+    .section-title strong { font-size: 11px; letter-spacing: .02em; }
+    .section-title small { color: var(--muted); font-size: 9px; }
+    .surface {
+      padding: 10px; margin-bottom: 9px; border-radius: 12px;
+      background: linear-gradient(145deg, rgba(30,31,36,.95), rgba(20,21,25,.95));
+      border: 1px solid rgba(255,255,255,.055);
+    }
+    .row { display: flex; align-items: center; justify-content: space-between; gap: 9px; }
+    .row + .row { margin-top: 9px; }
+    .item-title { color: #e3dfd6; font-size: 10px; font-weight: 750; }
+    .item-sub { margin-top: 3px; color: var(--muted); font-size: 9px; line-height: 1.5; }
+    .chip {
+      padding: 4px 7px; border-radius: 999px; border: 1px solid var(--line);
+      background: rgba(198,166,105,.07); color: var(--gold-bright);
+      font-size: 8px; font-weight: 800; white-space: nowrap;
+    }
+    .action {
+      min-height: 31px; padding: 7px 10px; border-radius: 9px;
+      border: 1px solid rgba(198,166,105,.3);
+      color: #20190e; background: linear-gradient(135deg, #e8d2a4, #b38c50);
+      font-size: 9px; font-weight: 850; cursor: pointer;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,.42);
+    }
+    .action.secondary {
+      color: #d6c6a6; background: rgba(198,166,105,.07);
+      border-color: rgba(198,166,105,.17); box-shadow: none;
+    }
+    .action:active { transform: translateY(1px); }
+    .range-wrap { margin-top: 9px; }
+    .range-label { display: flex; justify-content: space-between; gap: 8px; color: #bbb4a8; font-size: 9px; }
+    input[type="range"] { width: 100%; margin: 8px 0 0; accent-color: var(--gold); cursor: pointer; }
+    select {
+      max-width: 135px; padding: 7px 8px; color: #e5ded0; background: #141519;
+      border: 1px solid rgba(198,166,105,.2); border-radius: 8px; font-size: 9px;
+    }
+    .dummy-stage {
+      min-height: 112px; display: grid; place-items: center; position: relative;
+      overflow: hidden; border-radius: 12px;
+      background: radial-gradient(ellipse at center, rgba(198,166,105,.12), transparent 56%), #111216;
+      border: 1px solid rgba(198,166,105,.12);
+    }
+    .dummy-orb {
+      width: 42px; height: 42px; position: relative; border-radius: 14px;
+      display: grid; place-items: center; color: #292115; font-weight: 900; font-size: 12px;
+      background: linear-gradient(145deg, #dfc38e, #8c6a39);
+      box-shadow: 0 0 26px rgba(198,166,105,.18);
+      transition: transform .35s ease, filter .35s ease, box-shadow .35s ease;
+    }
+    .dummy-orb.cursed {
+      filter: hue-rotate(225deg) saturate(1.35);
+      box-shadow: 0 0 0 8px rgba(141,95,185,.08), 0 0 28px rgba(152,98,207,.58);
+      animation: curse-pulse 1s ease-in-out infinite alternate;
+    }
+    .dummy-orb.outlined { outline: 2px solid rgba(234,212,164,.9); outline-offset: 5px; }
+    @keyframes curse-pulse { from { transform: scale(1); } to { transform: scale(1.08); } }
+    .dummy-label { position: absolute; bottom: 8px; color: #9e988c; font-size: 8px; letter-spacing: .1em; }
+    .toggle-line {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      color: #d8d1c4; font-size: 9px;
+    }
+    .toggle-line + .toggle-line { margin-top: 11px; }
+    .switch { appearance: none; width: 29px; height: 16px; position: relative; flex: 0 0 29px; margin: 0; border-radius: 99px; background: #393a3e; border: 1px solid #55545a; cursor: pointer; }
+    .switch::after { content: ""; width: 10px; height: 10px; position: absolute; top: 2px; left: 2px; border-radius: 50%; background: #b1ada5; transition: .18s; }
+    .switch:checked { background: rgba(198,166,105,.43); border-color: var(--gold); }
+    .switch:checked::after { left: 15px; background: #f4dfb2; }
+    .notice {
+      margin-top: 10px; padding: 8px 9px; border-radius: 9px;
+      color: #b8b0a1; background: rgba(198,166,105,.055);
+      border: 1px solid rgba(198,166,105,.11); font-size: 8px; line-height: 1.65;
+    }
+    .notice strong { color: var(--gold-bright); }
+    .panel-foot {
+      min-height: 29px; padding: 7px 11px; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      color: #77736b; background: rgba(0,0,0,.18); border-top: 1px solid rgba(255,255,255,.045);
+      font-size: 8px;
+    }
+    .foot-brand { color: #b69a68; font-weight: 850; letter-spacing: .13em; }
+    .launcher {
+      width: 48px; height: 48px; display: grid; place-items: center; margin-left: auto;
+      border-radius: 16px; border: 1px solid rgba(234,212,164,.65);
+      color: #1c160d; background: linear-gradient(145deg, #f0d9a9, #9c7845);
+      box-shadow: 0 10px 34px rgba(0,0,0,.5), 0 0 22px rgba(198,166,105,.22);
+      cursor: pointer; font-size: 18px; font-weight: 950;
+    }
+    [hidden] { display: none !important; }
+    #announce { min-height: 15px; margin-top: 8px; color: var(--green); font-size: 9px; }
+    @media (max-width: 420px) {
+      .stage { padding: 18px 12px; }
+      .intro { padding: 22px 17px; }
+      .dock { right: max(12px, env(safe-area-inset-right)); bottom: max(12px, env(safe-area-inset-bottom)); width: min(286px, calc(100vw - 24px)); }
+      .panel-body { max-height: min(440px, calc(100vh - 185px)); }
+    }
+    .reduce-motion *, .reduce-motion *::before, .reduce-motion *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+    }
+  </style>
+</head>
+<body>
+  <main class="stage">
+    <section class="intro" aria-labelledby="intro-title">
+      <div class="intro-mark">N</div>
+      <div class="eyebrow">NEXUS V7 • PREMIUM TOOLKIT</div>
+      <h1 id="intro-title">OBSIDIAN ELITE</h1>
+      <p>แผงควบคุมขนาดกะทัดรัด โทนดำทอง พร้อมระบบลากย้ายและย่อเป็นปุ่มลอย</p>
+      <div class="intro-note">เปิดแผง NEXUS ที่มุมจอเพื่อทดลองแท็บต่าง ๆ ได้ทันที ตัวอย่างทั้งหมดทำงานอยู่ภายในหน้านี้</div>
+    </section>
+  </main>
+
+  <div class="dock" id="dock">
+    <section class="panel" id="panel" aria-label="แผงควบคุม NEXUS OBSIDIAN ELITE">
+      <header class="panel-head" id="drag-handle">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">N</div>
+          <div class="brand-copy">
+            <div class="brand-name">NEXUS V7</div>
+            <div class="brand-edition">OBSIDIAN ELITE</div>
+          </div>
+        </div>
+        <div class="head-actions">
+          <span class="mini-status"><span class="status-dot"></span> พรีวิว</span>
+          <button class="icon-btn" id="collapse" type="button" aria-label="ย่อแผงควบคุม" title="ย่อแผง">−</button>
+        </div>
+      </header>
+
+      <nav class="tabs" role="tablist" aria-label="หมวดเครื่องมือ">
+        <button class="tab" type="button" role="tab" id="tab-combat" aria-controls="pane-combat" aria-selected="true" data-tab="combat"><span class="glyph">✦</span><span>ต่อสู้</span></button>
+        <button class="tab" type="button" role="tab" id="tab-move" aria-controls="pane-move" aria-selected="false" data-tab="move"><span class="glyph">⌁</span><span>เคลื่อนที่</span></button>
+        <button class="tab" type="button" role="tab" id="tab-visual" aria-controls="pane-visual" aria-selected="false" data-tab="visual"><span class="glyph">◉</span><span>แสดงผล</span></button>
+        <button class="tab" type="button" role="tab" id="tab-curse" aria-controls="pane-curse" aria-selected="false" data-tab="curse"><span class="glyph">♜</span><span>คำสาป</span></button>
+        <button class="tab" type="button" role="tab" id="tab-settings" aria-controls="pane-settings" aria-selected="false" data-tab="settings"><span class="glyph">⚙</span><span>ตั้งค่า</span></button>
+      </nav>
+
+      <div class="panel-body">
+        <section class="pane active" id="pane-combat" role="tabpanel" aria-labelledby="tab-combat">
+          <div class="section-title"><strong>ระบบต่อสู้ • สนามทดสอบ</strong><span class="chip">DUMMY ONLY</span></div>
+          <div class="dummy-stage">
+            <div class="dummy-orb" id="dummy">N</div>
+            <div class="dummy-label">เป้าหมายจำลอง • NPC TEST</div>
+          </div>
+          <div class="surface" style="margin-top:9px">
+            <div class="row"><div><div class="item-title">พลังเอฟเฟกต์</div><div class="item-sub">ปรับความเข้มของภาพตัวอย่าง</div></div><span class="chip" id="power-value">65%</span></div>
+            <div class="range-wrap"><input id="power" type="range" min="10" max="100" value="65" aria-label="ระดับพลังเอฟเฟกต์"></div>
+            <div class="row" style="margin-top:10px"><button class="action" id="pulse-demo" type="button">ทดลองเอฟเฟกต์</button><button class="action secondary" id="reset-demo" type="button">รีเซ็ต Dummy</button></div>
+          </div>
+          <div class="notice">แผงนี้เป็นตัวอย่างหน้าตาและปฏิสัมพันธ์เท่านั้น ยังไม่เรียกใช้ระบบต่อสู้ใน Roblox</div>
+        </section>
+
+        <section class="pane" id="pane-move" role="tabpanel" aria-labelledby="tab-move">
+          <div class="section-title"><strong>การเคลื่อนที่</strong><span class="chip">สนามจำลอง</span></div>
+          <div class="surface">
+            <div class="item-title">เลือกการทดสอบ</div>
+            <div class="item-sub">กดเพื่อดูการเปลี่ยนแปลงของ Dummy ในหน้าพรีวิว</div>
+            <div class="row" style="margin-top:11px"><button class="action secondary" type="button" data-motion="left">เลื่อนไปซ้าย</button><button class="action secondary" type="button" data-motion="right">เลื่อนไปขวา</button></div>
+            <div class="row"><button class="action secondary" type="button" data-motion="jump">จำลองกระโดด</button><button class="action secondary" type="button" data-motion="center">กลับจุดเริ่ม</button></div>
+          </div>
+          <div class="notice">ไม่มีการเทเลพอร์ตผู้เล่นหรือเปลี่ยนค่าตัวละครจริง การเคลื่อนไหวแสดงเฉพาะวัตถุจำลองบนหน้านี้</div>
+        </section>
+
+        <section class="pane" id="pane-visual" role="tabpanel" aria-labelledby="tab-visual">
+          <div class="section-title"><strong>ระบบแสดงผล</strong><span class="chip">LOCAL PREVIEW</span></div>
+          <div class="surface">
+            <label class="toggle-line"><span>เส้นขอบเป้าหมายจำลอง</span><input class="switch" id="outline-toggle" type="checkbox"></label>
+            <label class="toggle-line"><span>แสดงสถานะเป้าหมาย</span><input class="switch" id="status-toggle" type="checkbox" checked></label>
+            <label class="toggle-line"><span>แสดงออร่าพลัง</span><input class="switch" id="aura-toggle" type="checkbox" checked></label>
+          </div>
+          <div class="surface">
+            <div class="row"><div><div class="item-title">สถานะเป้าหมาย</div><div class="item-sub" id="target-state">พร้อมสำหรับการทดสอบ</div></div><span class="chip" id="target-chip">พร้อม</span></div>
+          </div>
+          <div class="notice">ตัวเลือกเหล่านี้ใช้เปลี่ยนการแสดงผลของ Dummy ตัวอย่างเท่านั้น</div>
+        </section>
+
+        <section class="pane" id="pane-curse" role="tabpanel" aria-labelledby="tab-curse">
+          <div class="section-title"><strong>ระบบคำสาป</strong><span class="chip">CURSE LAB</span></div>
+          <div class="surface">
+            <div class="row"><div><div class="item-title">ชนิดเอฟเฟกต์</div><div class="item-sub">ออร่าม่วง • พัลส์ • แสงเงา</div></div><span class="chip">เงามืด</span></div>
+            <div class="range-wrap">
+              <div class="range-label"><span>ความเข้มคำสาป</span><strong id="curse-power-value">70%</strong></div>
+              <input id="curse-power" type="range" min="10" max="100" value="70" aria-label="ความเข้มคำสาป">
+            </div>
+            <div class="range-wrap">
+              <div class="range-label"><span>ระยะเวลาเอฟเฟกต์</span><strong id="curse-time-value">5 วินาที</strong></div>
+              <input id="curse-time" type="range" min="2" max="15" value="5" aria-label="ระยะเวลาคำสาป">
+            </div>
+            <div class="row" style="margin-top:12px"><button class="action" id="curse-demo" type="button">ร่ายคำสาปใส่ Dummy</button><button class="action secondary" id="curse-clear" type="button">ล้างเอฟเฟกต์</button></div>
+          </div>
+          <div class="surface">
+            <div class="row"><div><div class="item-title">สถานะคำสาป</div><div class="item-sub" id="curse-state">ยังไม่มีเอฟเฟกต์</div></div><span class="chip" id="curse-chip">สงบ</span></div>
+          </div>
+          <div class="notice"><strong>หมายเหตุ:</strong> คำสาปในรุ่นนี้เป็นเอฟเฟกต์ภาพของ Dummy บนหน้าเว็บ ไม่ส่งผลต่อผู้เล่นหรือเกมจริง</div>
+        </section>
+
+        <section class="pane" id="pane-settings" role="tabpanel" aria-labelledby="tab-settings">
+          <div class="section-title"><strong>การตั้งค่าแผง</strong><span class="chip">DEVICE</span></div>
+          <div class="surface">
+            <label class="toggle-line"><span>จำตำแหน่งแผงบนอุปกรณ์</span><input class="switch" id="remember-position" type="checkbox" checked></label>
+            <label class="toggle-line"><span>ลดการเคลื่อนไหว</span><input class="switch" id="reduce-motion" type="checkbox"></label>
+          </div>
+          <div class="surface">
+            <div class="item-title">ชุดเครื่องมือ NEXUS V7</div>
+            <div class="item-sub">เปิด Dashboard หลักเพื่อใช้ระบบจัดการเดิม</div>
+            <div class="row" style="margin-top:10px"><a class="action secondary" href="/" style="text-decoration:none;display:inline-flex;align-items:center">เปิด Dashboard หลัก ↗</a><button class="action secondary" id="reset-position" type="button">คืนตำแหน่ง</button></div>
+          </div>
+          <div class="notice">การตั้งค่าที่บันทึกจะเก็บเฉพาะตำแหน่งและตัวเลือกของหน้าพรีวิวบนอุปกรณ์นี้</div>
+        </section>
+
+        <div id="announce" role="status" aria-live="polite">พร้อมทดลองใช้งาน</div>
+      </div>
+
+      <footer class="panel-foot"><span class="foot-brand">NEXUS • V7</span><span>พรีวิวเครื่องมือผู้พัฒนา</span></footer>
+    </section>
+
+    <button class="launcher" id="launcher" type="button" aria-label="เปิดแผง NEXUS" title="เปิด NEXUS" hidden>N</button>
+  </div>
+
+  <script>
+    (function () {
+      "use strict";
+      const dock = document.getElementById("dock");
+      const panel = document.getElementById("panel");
+      const launcher = document.getElementById("launcher");
+      const announce = document.getElementById("announce");
+      const dummy = document.getElementById("dummy");
+      const defaultPosition = { right: 16, bottom: 16 };
+      let curseTimer = null;
+      let dragState = null;
+
+      function announceText(message) { announce.textContent = message; }
+      function setPanelOpen(open) {
+        panel.hidden = !open;
+        launcher.hidden = open;
+        launcher.setAttribute("aria-expanded", String(!open));
+        if (open) announceText("เปิดแผงควบคุมแล้ว");
+      }
+      document.getElementById("collapse").addEventListener("click", function () { setPanelOpen(false); });
+      launcher.addEventListener("click", function () { setPanelOpen(true); });
+
+      function savedSettings() {
+        try { return JSON.parse(localStorage.getItem("nexus-obsidian-settings") || "{}"); }
+        catch (_) { return {}; }
+      }
+      function saveSettings(patch) {
+        const previous = savedSettings();
+        try { localStorage.setItem("nexus-obsidian-settings", JSON.stringify(Object.assign({}, previous, patch))); }
+        catch (_) { announceText("อุปกรณ์นี้ไม่อนุญาตให้บันทึกการตั้งค่า"); }
+      }
+      function applyPosition(position) {
+        dock.style.left = position.left + "px";
+        dock.style.top = position.top + "px";
+        dock.style.right = "auto";
+        dock.style.bottom = "auto";
+      }
+      function clampPosition(left, top) {
+        const rect = dock.getBoundingClientRect();
+        return {
+          left: Math.max(8, Math.min(window.innerWidth - rect.width - 8, left)),
+          top: Math.max(8, Math.min(window.innerHeight - Math.min(rect.height, 90) - 8, top))
+        };
+      }
+      const initialSettings = savedSettings();
+      if (initialSettings.position && Number.isFinite(initialSettings.position.left) && Number.isFinite(initialSettings.position.top)) {
+        applyPosition(clampPosition(initialSettings.position.left, initialSettings.position.top));
+      }
+      document.getElementById("remember-position").checked = initialSettings.rememberPosition !== false;
+      document.getElementById("reduce-motion").checked = initialSettings.reduceMotion === true;
+      document.documentElement.classList.toggle("reduce-motion", initialSettings.reduceMotion === true);
+
+      document.getElementById("drag-handle").addEventListener("pointerdown", function (event) {
+        if (event.target.closest("button")) return;
+        const rect = dock.getBoundingClientRect();
+        dragState = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, left: rect.left, top: rect.top };
+        this.setPointerCapture(event.pointerId);
+      });
+      document.getElementById("drag-handle").addEventListener("pointermove", function (event) {
+        if (!dragState || dragState.pointerId !== event.pointerId) return;
+        const next = clampPosition(dragState.left + event.clientX - dragState.x, dragState.top + event.clientY - dragState.y);
+        applyPosition(next);
+      });
+      function stopDrag(event) {
+        if (!dragState || dragState.pointerId !== event.pointerId) return;
+        dragState = null;
+        if (document.getElementById("remember-position").checked) {
+          const rect = dock.getBoundingClientRect();
+          saveSettings({ position: { left: Math.round(rect.left), top: Math.round(rect.top) } });
+        }
+      }
+      document.getElementById("drag-handle").addEventListener("pointerup", stopDrag);
+      document.getElementById("drag-handle").addEventListener("pointercancel", stopDrag);
+      window.addEventListener("resize", function () {
+        const rect = dock.getBoundingClientRect();
+        applyPosition(clampPosition(rect.left, rect.top));
+      });
+
+      document.querySelectorAll(".tab").forEach(function (tab) {
+        tab.addEventListener("click", function () {
+          document.querySelectorAll(".tab").forEach(function (item) { item.setAttribute("aria-selected", String(item === tab)); });
+          document.querySelectorAll(".pane").forEach(function (pane) { pane.classList.toggle("active", pane.id === tab.getAttribute("aria-controls")); });
+        });
+      });
+
+      const power = document.getElementById("power");
+      power.addEventListener("input", function () {
+        document.getElementById("power-value").textContent = power.value + "%";
+        dummy.style.filter = "brightness(" + (0.75 + Number(power.value) / 180) + ")";
+      });
+      document.getElementById("pulse-demo").addEventListener("click", function () {
+        dummy.classList.add("cursed");
+        announceText("กำลังแสดงเอฟเฟกต์ตัวอย่างกับ Dummy");
+        window.setTimeout(function () { dummy.classList.remove("cursed"); announceText("จบการทดลองเอฟเฟกต์"); }, 1400);
+      });
+      document.getElementById("reset-demo").addEventListener("click", function () {
+        dummy.classList.remove("cursed", "outlined");
+        dummy.style.transform = "";
+        dummy.style.filter = "";
+        announceText("รีเซ็ต Dummy ตัวอย่างแล้ว");
+      });
+
+      document.querySelectorAll("[data-motion]").forEach(function (button) {
+        button.addEventListener("click", function () {
+          const motions = { left: "translateX(-30px)", right: "translateX(30px)", jump: "translateY(-22px)", center: "translate(0,0)" };
+          dummy.style.transform = motions[button.getAttribute("data-motion")];
+          announceText("เปลี่ยนการเคลื่อนไหวของ Dummy ตัวอย่างแล้ว");
+        });
+      });
+
+      document.getElementById("outline-toggle").addEventListener("change", function () { dummy.classList.toggle("outlined", this.checked); });
+      document.getElementById("status-toggle").addEventListener("change", function () {
+        document.getElementById("target-state").textContent = this.checked ? "พร้อมสำหรับการทดสอบ" : "ซ่อนรายละเอียดสถานะแล้ว";
+        document.getElementById("target-chip").hidden = !this.checked;
+      });
+      document.getElementById("aura-toggle").addEventListener("change", function () {
+        dummy.style.boxShadow = this.checked ? "" : "none";
+      });
+
+      const cursePower = document.getElementById("curse-power");
+      const curseTime = document.getElementById("curse-time");
+      cursePower.addEventListener("input", function () { document.getElementById("curse-power-value").textContent = cursePower.value + "%"; });
+      curseTime.addEventListener("input", function () { document.getElementById("curse-time-value").textContent = curseTime.value + " วินาที"; });
+      function clearCurse(message) {
+        if (curseTimer) window.clearTimeout(curseTimer);
+        curseTimer = null;
+        dummy.classList.remove("cursed");
+        dummy.style.filter = "";
+        document.getElementById("curse-state").textContent = "ยังไม่มีเอฟเฟกต์";
+        document.getElementById("curse-chip").textContent = "สงบ";
+        if (message) announceText(message);
+      }
+      document.getElementById("curse-demo").addEventListener("click", function () {
+        if (curseTimer) window.clearTimeout(curseTimer);
+        const seconds = Number(curseTime.value);
+        dummy.classList.add("cursed");
+        dummy.style.filter = "hue-rotate(225deg) saturate(" + (1 + Number(cursePower.value) / 100) + ")";
+        document.getElementById("curse-state").textContent = "กำลังแสดงเอฟเฟกต์คำสาป • " + seconds + " วินาที";
+        document.getElementById("curse-chip").textContent = "ทำงาน";
+        announceText("ทดลองเอฟเฟกต์คำสาปกับ Dummy แล้ว");
+        curseTimer = window.setTimeout(function () {
+          dummy.style.filter = "";
+          clearCurse("เอฟเฟกต์คำสาปสิ้นสุดแล้ว");
+        }, seconds * 1000);
+      });
+      document.getElementById("curse-clear").addEventListener("click", function () { clearCurse("ล้างเอฟเฟกต์คำสาปแล้ว"); });
+
+      document.getElementById("remember-position").addEventListener("change", function () {
+        saveSettings({ rememberPosition: this.checked });
+        if (!this.checked) {
+          const settings = savedSettings();
+          delete settings.position;
+          try { localStorage.setItem("nexus-obsidian-settings", JSON.stringify(settings)); } catch (_) {}
+        }
+        announceText(this.checked ? "เปิดการจำตำแหน่งแล้ว" : "ปิดการจำตำแหน่งแล้ว");
+      });
+      document.getElementById("reduce-motion").addEventListener("change", function () {
+        saveSettings({ reduceMotion: this.checked });
+        document.documentElement.classList.toggle("reduce-motion", this.checked);
+        announceText(this.checked ? "เปิดโหมดลดการเคลื่อนไหวแล้ว" : "ปิดโหมดลดการเคลื่อนไหวแล้ว");
+      });
+      document.getElementById("reset-position").addEventListener("click", function () {
+        dock.style.left = "";
+        dock.style.top = "";
+        dock.style.right = "";
+        dock.style.bottom = "";
+        try {
+          const settings = savedSettings();
+          delete settings.position;
+          localStorage.setItem("nexus-obsidian-settings", JSON.stringify(settings));
+        } catch (_) {}
+        announceText("คืนตำแหน่งเริ่มต้นแล้ว");
+      });
+    })();
+  </script>
+</body>
+</html>
