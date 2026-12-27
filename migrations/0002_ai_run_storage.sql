@@ -95,3 +95,31 @@ CREATE TABLE IF NOT EXISTS ai_storage_metadata (
 );
 INSERT OR IGNORE INTO ai_storage_metadata(metadata_key, metadata_value, version, updated_at)
 VALUES ('schema_version', '1', 1, unixepoch() * 1000);
+
+-- Keep the authoritative job fencing generation synchronized in the same SQLite statement
+-- that acquires/replaces a lease. Trigger failures roll back the lease write itself.
+CREATE TRIGGER IF NOT EXISTS trg_ai_lease_insert_sync
+AFTER INSERT ON ai_job_leases
+BEGIN
+  UPDATE ai_jobs
+  SET lease_generation = NEW.generation,
+      fencing_token = NEW.fencing_token,
+      version = version + 1,
+      updated_at = NEW.acquired_at
+  WHERE job_id = NEW.job_id
+    AND tenant_id = NEW.tenant_id
+    AND actor_id = NEW.actor_id;
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_ai_lease_update_sync
+AFTER UPDATE OF generation, fencing_token, worker_id, acquired_at ON ai_job_leases
+BEGIN
+  UPDATE ai_jobs
+  SET lease_generation = NEW.generation,
+      fencing_token = NEW.fencing_token,
+      version = version + 1,
+      updated_at = NEW.acquired_at
+  WHERE job_id = NEW.job_id
+    AND tenant_id = NEW.tenant_id
+    AND actor_id = NEW.actor_id;
+END;
