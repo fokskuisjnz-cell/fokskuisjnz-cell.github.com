@@ -63,7 +63,7 @@ export async function onRequest(context) {
 
   const deltaKey = env.DELTA_KEY;
   const configUserId = path.startsWith("/api/config/") ? path.slice("/api/config/".length).split("/")[0] : "";
-  const deltaConfigKey = /^\\d{1,20}$/.test(configUserId) ? env[`DELTA_CONFIG_KEY_${configUserId}`] : "";
+  const deltaConfigKey = /^\d{1,20}$/.test(configUserId) ? env[`DELTA_CONFIG_KEY_${configUserId}`] : "";
   // Credentials in query strings leak into browser history, logs and referrers.
   const reqPin = request.headers.get("X-Nexus-Pin") || "";
   const reqKey = request.headers.get("X-Nexus-Key") || "";
