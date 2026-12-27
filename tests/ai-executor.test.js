@@ -17,7 +17,7 @@ function setup({denied=false,approval=false,handler,toolOverrides={}}={}) {
    usedApprovals.add(p.nonce);return true;
  },
  policies:[{action:"read",resourceType:"document",permission:"mock.read",riskLevel:"low",approvalRequired:approval}]});
- const ex=createExecutor({toolRegistry:registry,permissionEngine:pe,handlers:new Map([["mock.read",async i=>{calls++;if(handler) return handler(i);return {id:i.resourceId};}]]),
+ const ex=createExecutor({toolRegistry:registry,permissionEngine:pe,handlers:new Map([["mock.read",async (i,context)=>{calls++;if(handler) return handler(i,context);return {id:i.resourceId};}]]),
  resolveAuthorization:async({input})=>({action:"read",resource:{type:"document",id:input.resourceId}})});
  return {ex,calls:()=>calls};
 }
@@ -71,4 +71,11 @@ test("tool permission or risk metadata mismatch is rejected before handler invoc
   const result=await ex.execute(plan("metadata-"+(toolOverrides.permission||toolOverrides.riskLevel)),{identityProof:"session"});
   assert.equal(result.status,"denied");assert.equal(calls(),0);
  }
+});
+
+test("passes a stable step idempotency key to the trusted handler",async()=>{
+ let received;
+ const {ex}=setup({handler:(input,context)=>{received=context.idempotencyKey;return "ok";}});
+ assert.equal((await ex.execute(plan("stable-key"),{identityProof:"session"})).status,"completed");
+ assert.equal(received,"stable-key:s1");
 });
