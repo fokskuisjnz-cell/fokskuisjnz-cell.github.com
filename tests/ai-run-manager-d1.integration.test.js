@@ -110,12 +110,13 @@ test("Retry succeeds after constructing a new Run Manager instance when explicit
 });
 
 test("Concurrent Resume is serialized by durable lease acquisition", async () => {
-  let release; const wait=new Promise(r=>{release=r;}); let resumes=0;
+  let release, enteredResume; const wait=new Promise(r=>{release=r;}); const entered=new Promise(r=>{enteredResume=r;}); let resumes=0;
   const executor={ async execute(plan){return {jobId:plan.planId,status:"paused",pendingApprovalStep:"step-1"};},
-    async resume(jobId){resumes++;await wait;return {jobId,status:"completed"};}, async cancel(){}, getJob(){return null;} };
+    async resume(jobId){resumes++;enteredResume();await wait;return {jobId,status:"completed"};}, async cancel(){}, getJob(){return null;} };
   const f=fixture({executor}); await create(f.manager); await f.manager.start("job-durable","session-a");
   const other=restart(f);
   const first=f.manager.resume("job-durable","session-a",{approvalId:"ok"});
+  await entered;
   const second=await other.manager.resume("job-durable","session-a",{approvalId:"ok"});
   assert.ok(["paused","running"].includes(second.status));
   assert.equal(resumes,1);
