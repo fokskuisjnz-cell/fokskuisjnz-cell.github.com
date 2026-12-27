@@ -873,7 +873,7 @@ if res and res.StatusCode == 200 then loadstring(res.Body)() end`;
       const box = document.getElementById("studioReadiness"); box.textContent = "กำลังตรวจสอบ...";
       try { const data = await apiFetch("/api/ai-studio");
         const badge = document.getElementById("studioExecutionBadge");
-        badge.textContent = data.execution.execution ? "Execution Ready" : "Execution Disabled"; badge.className = "badge " + (data.execution.execution ? "ok" : "err");
+        badge.textContent = data.execution.enabled ? "Execution Ready" : "Execution Disabled"; badge.className = "badge " + (data.execution.enabled ? "ok" : "err");
         box.textContent = JSON.stringify({ mode: data.mode, execution: data.execution, adapters: data.adapters, capabilities: data.capabilities }, null, 2);
         await refreshStudioProviders();
       } catch (e) { box.textContent = "Authorization / API unavailable: " + e.message + " — ใส่ NEXUS_PIN แล้วกดเชื่อมต่อ"; }
