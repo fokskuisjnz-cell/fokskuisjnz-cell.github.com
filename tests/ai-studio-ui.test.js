@@ -15,7 +15,7 @@ test("AI Studio dashboard exposes the requested panels and responsive mobile lay
   assert.match(html, /apiFetch\("\/api\/ai"\)/);
   assert.match(html, /disabled>Approve \/ Reject/);
   assert.match(html, /disabled>Rollback/);
-  const inline = html.match(/<script>([\\s\\S]*?)<\\/script>/);
+  const inline = html.match(/<script>([\s\S]*?)<\/script>/);
   assert.ok(inline, "inline dashboard script must exist");
   assert.doesNotThrow(() => new Script(inline[1]), "dashboard JavaScript must parse");
 });
