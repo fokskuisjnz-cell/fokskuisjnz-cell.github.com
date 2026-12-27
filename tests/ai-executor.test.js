@@ -94,3 +94,20 @@ test("uncertain execution is terminal and cannot be cancelled",async()=>{
  assert.equal(uncertain.getJob("uncertain-cancel").status,"uncertain");
  assert.equal(handlerCalls,1);
 });
+
+test("restores a paused Executor checkpoint into a fresh Executor with fresh identity proof",async()=>{
+ const first=setup({approval:true});
+ const checkpoint=await first.ex.execute(plan("durable-approval"),{identityProof:"old-session",idempotencyKey:"durable-approval"});
+ assert.equal(checkpoint.status,"paused");
+ const restarted=setup({approval:true});
+ const restored=await restarted.ex.restore("durable-approval",{
+  plan:plan("durable-approval"),checkpoint,identityProof:"fresh-session",idempotencyKey:"durable-approval"
+ });
+ assert.equal(restored.status,"paused");
+ const done=await restarted.ex.resume("durable-approval",{
+  approvalProof:boundApproval("durable-approval",{nonce:"durable-approved"})
+ });
+ assert.equal(done.status,"completed");
+ assert.equal(first.calls(),0);
+ assert.equal(restarted.calls(),1);
+});
