@@ -319,11 +319,11 @@
             <option value="pause">⏸️ พักบอทชั่วคราว (Pause)</option>
             <option value="resume">▶️ ทำงานต่อ (Resume)</option>
             <option value="reload">🔄 โหลดสคริปต์ใหม่ (Hot Reload)</option>
-            <option value="exec">⚡ รันโค้ด Luau ทันที (Custom Exec)</option>
+            
             <option value="kill">🛑 สั่งปิด/เตะออกเกม (Kill Switch)</option>
           </select>
         </div>
-        <input id="c2Payload" placeholder="Payload เพิ่มเติม (เช่น ชื่อ scriptId ตอน reload หรือโค้ด Luau ตอน exec)" style="margin-bottom:10px;" />
+        <input id="c2Payload" placeholder="Payload เพิ่มเติม (เช่น ชื่อ scriptId ตอน reload)" style="margin-bottom:10px;" />
         <div class="row">
           <button class="warn" onclick="sendC2Command()">🚀 ส่งคำสั่งเข้าคิว</button>
           <button class="secondary" onclick="loadTelemetry()">🔄 อัปเดตสถานะบอท</button>
@@ -444,20 +444,17 @@
     }
 
     function getAuthHeaders() {
-      const pin = localStorage.getItem("nexus_pin") || "";
-      const key = localStorage.getItem("nexus_delta_key") || "";
       return {
         "Content-Type": "application/json",
-        "X-Nexus-Pin": pin,
-        "X-Nexus-Key": key,
+        "X-Nexus-Pin": document.getElementById("pinInput").value.trim(),
+        "X-Nexus-Key": document.getElementById("keyInput").value.trim(),
       };
+    };
     }
 
     function saveAuth() {
-      localStorage.setItem("nexus_pin", document.getElementById("pinInput").value.trim());
-      localStorage.setItem("nexus_delta_key", document.getElementById("keyInput").value.trim());
-      localStorage.setItem("nexus_raw_key", document.getElementById("rawKeyInput").value.trim());
-      toast("บันทึก PIN & Delta Key แล้ว กำลังเชื่อมต่อ...");
+      // Credentials remain in memory only; re-enter them after a page reload.
+      toast("กำลังเชื่อมต่อโดยไม่บันทึกรหัสลงใน Browser...");
       checkHealth();
       loadScriptList();
       loadTelemetry();
@@ -527,13 +524,16 @@
     }
 
     function getRawKey() {
-      return localStorage.getItem("nexus_raw_key") || localStorage.getItem("nexus_delta_key") || "";
+      return document.getElementById("rawKeyInput").value.trim() ||
+        document.getElementById("keyInput").value.trim();
     }
 
     function makeDeltaLoadstring(id) {
       const key = getRawKey();
-      const qs = key ? `?key=${encodeURIComponent(key)}` : "";
-      return `loadstring(game:HttpGet("${originUrl}/raw/${id}${qs}"))()`;
+      return `-- Use request() and a header; never put credentials in the URL
+local req = (http and http.request) or http_request or request
+local res = req({ Url = "${originUrl}/raw/${id}", Method = "GET", Headers = { ["X-Nexus-Key"] = "${key}", ["X-Place-Id"] = tostring(game.PlaceId) } })
+if res and res.StatusCode == 200 then loadstring(res.Body)() end`;
     }
 
     async function saveScript() {
@@ -784,11 +784,8 @@ print("[NEXUS V7] Delta Script Running!")`;
 
     function buildLoaderCode() {
       const id = document.getElementById("loaderScriptId").value.trim() || "hub";
-      const key = getRawKey() || "YOUR_RAW_KEY";
-      const snippet = `-- วิธีที่ 1: บรรทัดเดียว (ง่ายสุดสำหรับ Delta)
-loadstring(game:HttpGet("${originUrl}/raw/${id}?key=${encodeURIComponent(key)}"))()
-
--- วิธีที่ 2: แบบส่ง Header ลับ (กันลิงก์หลุด)
+      const key = getRawKey() || "ENTER_RAW_KEY_HERE";
+      const snippet = `-- Send credentials in a header, not the URL
 local req = (http and http.request) or http_request or request
 local res = req({
     Url = "${originUrl}/raw/${id}",
@@ -826,9 +823,7 @@ if res and res.StatusCode == 200 then loadstring(res.Body)() end`;
 
     // Init on page load
     window.addEventListener("DOMContentLoaded", () => {
-      document.getElementById("pinInput").value = localStorage.getItem("nexus_pin") || "";
-      document.getElementById("keyInput").value = localStorage.getItem("nexus_delta_key") || "";
-      document.getElementById("rawKeyInput").value = localStorage.getItem("nexus_raw_key") || "";
+      // Credentials are never restored from localStorage.
       checkHealth();
       loadScriptList();
       buildLoaderCode();
