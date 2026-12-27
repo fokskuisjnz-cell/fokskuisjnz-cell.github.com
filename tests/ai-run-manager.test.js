@@ -66,7 +66,7 @@ test("expired lease recovery fails closed without replaying uncertain execution"
   f.storage.acquireLease("job-a", "dead-worker", now, 100);
   now = 1201;
   const recovered = await f.manager.recover("job-a", "session-a");
-  assert.equal(recovered.status, "failed");
+  assert.equal(recovered.status, "uncertain");
   assert.equal(recovered.error, "recovery_uncertain_execution");
   assert.equal(f.calls.filter((c) => c.kind === "execute").length, 0);
 });
@@ -188,13 +188,13 @@ test("expired lease fences a still-running handler and stale worker result canno
   now = 1201;
   const newerWorker = fixture({ storage: f.storage, clock: () => now, workerId: "new-worker" });
   const recovered = await newerWorker.manager.recover("job-a", "session-a");
-  assert.equal(recovered.status, "failed");
+  assert.equal(recovered.status, "uncertain");
   assert.equal(recovered.error, "recovery_uncertain_execution");
   assert.equal(recovered.fencingToken, 2);
   finishHandler();
-  assert.equal((await oldExecution).status, "failed");
+  assert.equal((await oldExecution).status, "uncertain");
   const finalRecord = f.storage.get("job-a");
-  assert.equal(finalRecord.status, "failed");
+  assert.equal(finalRecord.status, "uncertain");
   assert.equal(finalRecord.error, "recovery_uncertain_execution");
   assert.equal(finalRecord.fencingToken, 2);
 });
