@@ -74,7 +74,7 @@ export async function onRequest(context) {
   if (!((isBot && isBotRoute(request.method, path)) || (isConfigWriter && isConfigWriteRoute))) {
     if (await isBlocked(env, request)) return deny(request, 429, "ใส่รหัสผิดบ่อยเกินไป รอ 15 นาทีแล้วลองใหม่");
   }
-  if ((reqPin || reqKey) && !isAdmin && !isBot) await recordFailure(env, request);
+  if ((reqPin || reqKey) && !isAdmin && !isBot && !isConfigWriter) await recordFailure(env, request);
 
   if (path === "/api/health") {
     if (!isAdmin) return withCors(Response.json({ ok: true, auth_configured: true }), request);
@@ -96,7 +96,7 @@ export async function onRequest(context) {
   } else if (isConfigWriter && isConfigWriteRoute) {
     context.data.authRole = "config-writer";
   } else if (isBot || isConfigWriter) {
-    return deny(request, 403, "Forbidden: DELTA_KEY is not allowed on this endpoint");
+    return deny(request, 403, "Forbidden: credential is not allowed on this endpoint");
   } else {
     return deny(request, 401, "Unauthorized");
   }
