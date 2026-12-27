@@ -1,5 +1,7 @@
 // NEXUS V7 Central Middleware: CORS + Dual Auth (Web PIN = admin, Delta Key = bot, fail-closed)
 
+import { isBlocked, recordFailure } from "../lib/auth-limit.js";
+
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
@@ -76,6 +78,16 @@ export async function onRequest(context) {
 
   const isAdmin = await safeEqual(reqPin, webPin);
   const isBot = Boolean(deltaKey) && (await safeEqual(reqKey, deltaKey));
+
+  // คีย์บอทที่ถูกต้องบน route ของบอทผ่านได้เสมอ คำขออื่นถูกพักเมื่อ IP เดาผิดบ่อย
+  if (!(isBot && isBotRoute(request.method, path))) {
+    if (await isBlocked(env, request)) {
+      return deny(429, "ใส่รหัสผิดบ่อยเกินไป รอ 15 นาทีแล้วลองใหม่");
+    }
+  }
+  if ((reqPin || reqKey) && !isAdmin && !isBot) {
+    await recordFailure(env, request);
+  }
 
   if (path === "/api/health") {
     if (!isAdmin) {

@@ -1,3 +1,5 @@
+import { isBlocked, recordFailure } from "../../lib/auth-limit.js";
+
 // NEXUS V7 Anti-Leak Raw Script Server (/raw/[id])
 // Supports Delta HttpGet (?key=...) AND Delta request() (X-Nexus-Key header)
 
@@ -15,17 +17,52 @@ async function safeEqual(a, b) {
   return diff === 0;
 }
 
+// ลบคอมเมนต์โดยไม่แตะข้อความใน string และคงจำนวนบรรทัดไว้ (เลขบรรทัด error จะตรงเดิม)
 function stripLuauComments(code) {
-  // Lightweight safe minifier: strips single-line comments while preserving URLs/strings
-  return code
-    .split("\n")
-    .map((line) => {
-      const trimmed = line.trim();
-      if (trimmed.startsWith("--") && !trimmed.startsWith("--!")) return "";
-      return line;
-    })
-    .filter((line) => line.trim().length > 0)
-    .join("\n");
+  // ความยาวของ long bracket ที่ตำแหน่ง i เช่น [[...]] หรือ [==[...]==] (0 = ไม่ใช่)
+  const longLength = (i) => {
+    const open = /\[(=*)\[/y;
+    open.lastIndex = i;
+    const m = open.exec(code);
+    if (!m) return 0;
+    const close = "]" + m[1] + "]";
+    const end = code.indexOf(close, open.lastIndex);
+    return (end < 0 ? code.length : end + close.length) - i;
+  };
+
+  let out = "";
+  let i = 0;
+  while (i < code.length) {
+    const c = code[i];
+    if (c === "-" && code[i + 1] === "-") {
+      const long = longLength(i + 2);
+      if (long) {
+        const newlines = code.slice(i, i + 2 + long).replace(/[^\n]/g, "");
+        out += newlines || " ";
+        i += 2 + long;
+        continue;
+      }
+      let end = code.indexOf("\n", i);
+      if (end < 0) end = code.length;
+      if (code[i + 2] === "!") out += code.slice(i, end); // --!strict, --!optimize
+      i = end;
+    } else if (c === '"' || c === "'" || c === "`") {
+      let j = i + 1;
+      while (j < code.length && code[j] !== c && code[j] !== "\n") {
+        j += code[j] === "\\" ? 2 : 1;
+      }
+      out += code.slice(i, j + 1);
+      i = j + 1;
+    } else if (c === "[" && longLength(i)) {
+      const n = longLength(i);
+      out += code.slice(i, i + n);
+      i += n;
+    } else {
+      out += c;
+      i++;
+    }
+  }
+  return out;
 }
 
 export async function onRequestGet(context) {
@@ -65,6 +102,16 @@ export async function onRequestGet(context) {
 
   const isKeyOk = Boolean(rawKey) && (await safeEqual(reqKey, rawKey));
   const isAdminPreview = Boolean(webPin) && (await safeEqual(reqPin, webPin));
+
+  if (!isKeyOk && !isAdminPreview) {
+    if (await isBlocked(env, request)) {
+      return new Response('-- [NEXUS] Too many failed attempts. Try again in 15 minutes.', {
+        status: 429,
+        headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" },
+      });
+    }
+    if (reqKey || reqPin) await recordFailure(env, request);
+  }
 
   // Browser Anti-Leak Shield:
   // If someone opens /raw/id directly in Chrome/Safari/Edge without valid key/pin, show decoy

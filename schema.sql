@@ -66,3 +66,12 @@ BEGIN
           ORDER BY id DESC LIMIT 20
       );
 END;
+
+-- นับการใส่ PIN/คีย์ผิด ต่อ IP (ใช้จำกัดการเดา)
+CREATE TABLE IF NOT EXISTS auth_failures (
+    ip TEXT NOT NULL,
+    at INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_auth_failures
+    ON auth_failures (ip, at);

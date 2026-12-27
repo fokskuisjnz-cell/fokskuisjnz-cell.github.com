@@ -217,6 +217,38 @@
       border-bottom: 1px solid var(--border);
     }
     th { color: var(--accent); }
+
+    .auth-bar a { color: var(--accent); font-size: 0.82rem; }
+
+    /* มือถือ */
+    @media (max-width: 640px) {
+      header { position: static; }
+      .auth-bar { width: 100%; display: grid; grid-template-columns: 1fr 1fr; }
+      .auth-bar input { width: 100%; }
+      .auth-bar a { grid-column: 1 / -1; text-align: center; padding: 6px; }
+      input, textarea, select, .auth-bar input { font-size: 16px; } /* กัน iOS ซูมเอง */
+      button { min-height: 42px; white-space: normal; }
+      nav.tabs {
+        position: sticky; top: 0; z-index: 20;
+        display: grid; grid-template-columns: 1fr 1fr; padding: 8px 12px;
+      }
+      nav.tabs button { border-color: var(--border); padding: 6px 8px; font-size: 0.78rem; }
+      nav.tabs button:last-child:nth-child(odd) { grid-column: 1 / -1; }
+      main { padding: 12px; }
+      .grid { grid-template-columns: minmax(0, 1fr); }
+      .card { padding: 12px; }
+      .card h3 { flex-wrap: wrap; }
+      .row > * { flex: 1 1 100%; }
+      .row > button { flex: 1 1 140px; }
+      #toast { left: 12px; right: 12px; text-align: center; }
+
+      /* ตารางสถานะบอทเรียงเป็นการ์ด */
+      table, tbody, tr, td { display: block; width: 100%; }
+      thead { display: none; }
+      tr { border: 1px solid var(--border); border-radius: 8px; margin-bottom: 8px; padding: 4px 0; }
+      td { display: flex; justify-content: space-between; gap: 12px; border: none; padding: 4px 10px; text-align: right; overflow-wrap: anywhere; }
+      td[data-label]::before { content: attr(data-label); color: var(--muted); text-align: left; white-space: nowrap; }
+    }
   </style>
 </head>
 <body>
@@ -229,7 +261,7 @@
       <input type="password" id="keyInput" placeholder="DELTA_KEY" />
       <input type="password" id="rawKeyInput" placeholder="RAW_KEY (ถ้าแยก)" />
       <button onclick="saveAuth()">เชื่อมต่อ</button>
-      <a href="/DevToolkit.rbxlx" download style="color:var(--accent); font-size:0.82rem;">⬇ DevToolkit (Studio)</a>
+      <a href="/DevToolkit.rbxlx" download >⬇ DevToolkit (Studio)</a>
     </div>
   </header>
 
@@ -663,12 +695,12 @@ print("[NEXUS V7] Delta Script Running!")`;
             const ago = Math.max(0, Math.floor((Date.now() - b.created_at) / 1000));
             const isOnline = ago < 60;
             return `<tr>
-              <td><strong>${escapeHtml(b.bot_id)}</strong></td>
-              <td><span class="badge ${isOnline ? "ok" : "err"}">${escapeHtml(b.status)}</span></td>
-              <td>${escapeHtml(b.place_id || "-")}</td>
-              <td>${escapeHtml(b.fps || 0)}</td>
-              <td>${escapeHtml(b.note || "-")}</td>
-              <td class="muted">${escapeHtml(ago)} วิที่แล้ว</td>
+              <td data-label="Bot ID"><strong>${escapeHtml(b.bot_id)}</strong></td>
+              <td data-label="สถานะ"><span class="badge ${isOnline ? "ok" : "err"}">${escapeHtml(b.status)}</span></td>
+              <td data-label="PlaceId">${escapeHtml(b.place_id || "-")}</td>
+              <td data-label="FPS">${escapeHtml(b.fps || 0)}</td>
+              <td data-label="บันทึก">${escapeHtml(b.note || "-")}</td>
+              <td data-label="อัปเดต" class="muted">${escapeHtml(ago)} วิที่แล้ว</td>
             </tr>`;
           })
           .join("");
