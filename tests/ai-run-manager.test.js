@@ -49,6 +49,7 @@ test("concurrent starts acquire one lease and execute only once", async () => {
   const f = fixture({ executor }); await create(f.manager);
   const first = f.manager.start("job-a", "session-a");
   const second = await f.manager.start("job-a", "session-a");
+  await new Promise((resolve) => setImmediate(resolve));
   assert.equal(executions, 1); assert.equal(second.status, "running");
   release(); assert.equal((await first).status, "completed");
 });
@@ -211,7 +212,8 @@ test("persistent job records and public status never contain raw identity creden
 
 
 test("uncertain remains terminal across every lifecycle operation and recovery",async()=>{
- const f=fixture({executor:{async execute(plan){return {jobId:plan.planId,status:"uncertain",error:"side_effect_unknown"};},async resume(){throw Error("must not resume");},cancel(){return {cancelled:false};},getJob(){return null;}}});
+ let executions=0;
+ const f=fixture({executor:{async execute(plan){executions++;return {jobId:plan.planId,status:"uncertain",error:"side_effect_unknown"};},async resume(){throw Error("must not resume");},cancel(){return {cancelled:false};},getJob(){return null;}}});
  await create(f.manager);
  assert.equal((await f.manager.start("job-a","session-a")).status,"uncertain");
  assert.equal((await f.manager.cancel("job-a","session-a")).status,"uncertain");
@@ -220,5 +222,5 @@ test("uncertain remains terminal across every lifecycle operation and recovery",
  await assert.rejects(()=>f.manager.resume("job-a","session-a"),/job_not_paused/);
  await assert.rejects(()=>f.manager.retry("job-a","session-a"),/retry_limit_or_state/);
  assert.equal((await f.manager.start("job-a","session-a")).status,"uncertain");
- assert.equal(f.calls.filter(c=>c.kind==="execute"||c.kind==="resume").length,1);
+ assert.equal(executions,1);
 });
