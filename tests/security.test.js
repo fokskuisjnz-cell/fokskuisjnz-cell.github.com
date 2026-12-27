@@ -215,7 +215,7 @@ test("dedicated config key can write only the config route", async () => {
   const env = {
     NEXUS_PIN: "admin-pin",
     DELTA_KEY: "bot-key",
-    DELTA_CONFIG_KEY: "config-write-key",
+    DELTA_CONFIG_KEY_123: "config-write-key",
     NEXUS_DB: { prepare: () => ({ bind: () => ({ first: async () => ({ n: 0 }), run: async () => ({ success: true }) }) }) },
   };
   const context = {
@@ -249,7 +249,7 @@ test("shared DELTA_KEY cannot write Cloud Config", async () => {
 test("config write handler requires scoped authorization and bounds payload", async () => {
   const context = {
     params: { userId: "123" },
-    data: { authRole: "config-writer" },
+    data: { authRole: "config-writer", configUserId: "123" },
     request: new Request("https://nexus.example/api/config/123", {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ config: { theme: "dark" } }),
@@ -259,7 +259,9 @@ test("config write handler requires scoped authorization and bounds payload", as
   const response = await configPost(context);
   assert.equal(response.status, 200);
   const denied = await configPost({ ...context, data: { authRole: "bot" } });
+  const wrongUser = await configPost({ ...context, data: { authRole: "config-writer", configUserId: "456" } });
   assert.equal(denied.status, 403);
+  assert.equal(wrongUser.status, 403);
 });
 
 
@@ -298,4 +300,31 @@ test("Delta loader no longer falls back to query-string authentication", async (
   assert.equal(loader.includes("fullUrl .. sep .. \"key=\""), false);
   assert.equal(loader.includes("NEXUS_CONFIG_KEY"), true);
   assert.equal(loader.includes("X-Nexus-Key"), true);
+});
+
+
+test("config key is bound to the Roblox user ID in its secret name", async () => {
+  const env = {
+    NEXUS_PIN: "admin-pin",
+    DELTA_KEY: "bot-key",
+    DELTA_CONFIG_KEY_123: "user-123-config-key",
+    NEXUS_DB: { prepare: () => ({ bind: () => ({ first: async () => ({ n: 0 }), run: async () => ({ success: true }) }) }) },
+  };
+  const sameUser = {
+    request: new Request("https://nexus.example/api/config/123", {
+      method: "POST", headers: { "X-Nexus-Key": "user-123-config-key" },
+    }),
+    env, data: {}, next: async () => Response.json({ ok: true }),
+  };
+  const allowed = await middleware(sameUser);
+  assert.equal(allowed.status, 200);
+  const otherUser = {
+    ...sameUser,
+    request: new Request("https://nexus.example/api/config/456", {
+      method: "POST", headers: { "X-Nexus-Key": "user-123-config-key" },
+    }),
+    data: {},
+  };
+  const denied = await middleware(otherUser);
+  assert.notEqual(denied.status, 200);
 });
