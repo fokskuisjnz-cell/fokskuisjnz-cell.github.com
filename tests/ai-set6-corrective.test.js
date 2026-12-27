@@ -9,7 +9,7 @@ import { createToolRegistry } from "../lib/ai-core/tool-registry.js";
 const binding = () => ({actorId:"actor-1",jobId:"job-1",action:"write",resourceType:"document",resourceId:"doc-1",taskId:"job-1:step-1"});
 function fixture({append,authorizeApproval}={}) {
   const storage=createMockApprovalStorage();
-  const auditLog={append:append||async()=>{}};
+  const auditLog={append:append||(async()=>{})};
   const engine=createApprovalEngine({storage,auditLog,clock:()=>1000,
     resolveActor:async()=>({id:"approver-1",active:true}),
     authorizeApproval:authorizeApproval||async()=>true});
