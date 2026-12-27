@@ -236,6 +236,7 @@
       .dock { right: max(12px, env(safe-area-inset-right)); bottom: max(12px, env(safe-area-inset-bottom)); width: min(286px, calc(100vw - 24px)); }
       .panel-body { max-height: min(440px, calc(100vh - 185px)); }
     }
+    .reduce-motion *, .reduce-motion *::before, .reduce-motion *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
     }
@@ -408,7 +409,7 @@
       }
       document.getElementById("remember-position").checked = initialSettings.rememberPosition !== false;
       document.getElementById("reduce-motion").checked = initialSettings.reduceMotion === true;
-      if (initialSettings.reduceMotion) document.documentElement.style.setProperty("--motion-scale", "0");
+      document.documentElement.classList.toggle("reduce-motion", initialSettings.reduceMotion === true);
 
       document.getElementById("drag-handle").addEventListener("pointerdown", function (event) {
         if (event.target.closest("button")) return;
@@ -485,6 +486,7 @@
         if (curseTimer) window.clearTimeout(curseTimer);
         curseTimer = null;
         dummy.classList.remove("cursed");
+        dummy.style.filter = "";
         document.getElementById("curse-state").textContent = "ยังไม่มีเอฟเฟกต์";
         document.getElementById("curse-chip").textContent = "สงบ";
         if (message) announceText(message);
@@ -506,11 +508,16 @@
 
       document.getElementById("remember-position").addEventListener("change", function () {
         saveSettings({ rememberPosition: this.checked });
+        if (!this.checked) {
+          const settings = savedSettings();
+          delete settings.position;
+          try { localStorage.setItem("nexus-obsidian-settings", JSON.stringify(settings)); } catch (_) {}
+        }
         announceText(this.checked ? "เปิดการจำตำแหน่งแล้ว" : "ปิดการจำตำแหน่งแล้ว");
       });
       document.getElementById("reduce-motion").addEventListener("change", function () {
         saveSettings({ reduceMotion: this.checked });
-        document.documentElement.style.setProperty("--motion-scale", this.checked ? "0" : "1");
+        document.documentElement.classList.toggle("reduce-motion", this.checked);
         announceText(this.checked ? "เปิดโหมดลดการเคลื่อนไหวแล้ว" : "ปิดโหมดลดการเคลื่อนไหวแล้ว");
       });
       document.getElementById("reset-position").addEventListener("click", function () {
